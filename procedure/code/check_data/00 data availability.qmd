@@ -1,0 +1,139 @@
+---
+title: "COVID phases and mobility data: where do they overlap?"
+author: "Sushma Ghimire"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## Idea
+
+Two separate things, compared at the end:
+
+1. **COVID phases**: defined only from what happened (policy changes in Spain / Catalonia)
+2. **Mobility data**: which days MITMA publishes trips for (v1 and v2)
+
+```{r}
+library(spanishoddata)
+library(ggplot2)
+```
+
+## 1. COVID phases
+
+```{r}
+phases <- data.frame(
+  phase = c("Before lockdown", "First state of alarm", "New normality",
+            "Second state of alarm", "After state of alarm (Delta)", "Omicron",
+            "After acute phase"),
+  start = as.Date(c("2020-01-31", "2020-03-14", "2020-06-22", "2020-10-25",
+                    "2021-05-10", "2021-12-24", "2022-03-28")),
+  end   = as.Date(c("2020-03-13", "2020-06-21", "2020-10-24", "2021-05-09",
+                    "2021-12-23", "2022-03-27", "2022-06-30")),
+  defined_by = c("First case in Spain (31 Jan) until state of alarm",
+                 "Lockdown, then easing (Barcelona Phase 1 on 25 May, Phase 2 on 8 Jun); ended 21 Jun",
+                 "No national restrictions; second wave builds",
+                 "Curfew 25 Oct until lifted 9 May; regional closures",
+                 "No state of alarm; summer curfew 16 Jul - 24 Aug 2021",
+                 "Omicron restrictions: curfew 24 Dec - 20 Jan; most measures lifted 28 Jan (variant itself spreading from early Dec)",
+                 "From 28 Mar 2022 mild cases no longer tested (shown until Jun 2022)")
+)
+phases$days <- as.integer(phases$end - phases$start) + 1
+knitr::kable(phases[, c("phase", "start", "end", "days", "defined_by")])
+```
+
+## 2. Mobility data (MITMA)
+
+`spanishoddata` asks MITMA which days exist. This only fetches a small list of dates.
+
+```{r}
+v1 <- spod_get_valid_dates(ver = 1)
+v2 <- spod_get_valid_dates(ver = 2)
+cat("v1:", length(v1), "days,", format(min(v1)), "to", format(max(v1)), "\n")
+cat("v2:", length(v2), "days,", format(min(v2)), "to", format(max(v2)), "\n")
+```
+
+## 3. Overlap
+
+```{r}
+in_phase <- function(d, s, e) sum(d >= s & d <= e)
+phases$v1_days <- mapply(in_phase, MoreArgs = list(d = v1), s = phases$start, e = phases$end)
+phases$v2_days <- mapply(in_phase, MoreArgs = list(d = v2), s = phases$start, e = phases$end)
+phases$coverage <- paste0(round(100 * (phases$v1_days + phases$v2_days) / phases$days), "%")
+knitr::kable(phases[, c("phase", "days", "v1_days", "v2_days", "coverage")])
+```
+
+## 4. Plot
+
+```{r}
+#| fig-width: 12
+#| fig-height: 3.8
+win <- as.Date(c("2020-01-31", "2022-07-01"))
+
+# continuous bars from single days
+to_runs <- function(d, label) {
+  d <- sort(d[d >= win[1] & d < win[2]])
+  if (!length(d)) return(NULL)
+  id <- cumsum(c(1, diff(d) != 1))
+  do.call(rbind, lapply(split(d, id), function(x)
+    data.frame(row = label, start = min(x), end = max(x) + 1)))
+}
+data_runs <- rbind(to_runs(v1, "v1"), to_runs(v2, "v2"))
+
+rows <- c("COVID phase" = 3, "v1" = 2, "v2" = 1)
+phases$y <- rows["COVID phase"]
+data_runs$y <- rows[data_runs$row]
+
+phases$label <- c("Pre-\nlock-\ndown", "First state\nof alarm", "New\nnormality",
+                  "Second state of alarm", "After state of alarm\n(Delta)", "Omicron",
+                  "After acute\nphase")
+phase_cols <- c("#d9d9d9", "#e8836b", "#f6c89f", "#8fb9d9", "#cfe3c2", "#b6a6d6", "#e6e6e6")
+
+# start / end date of each data series (shown on the bars)
+ends <- do.call(rbind, lapply(split(data_runs, data_runs$row), function(r)
+  data.frame(row = r$row[1], y = r$y[1], start = min(r$start), end = max(r$end) - 1)))
+ends$end_lab <- ifelse(ends$end >= win[2] - 1, "continues", format(ends$end, "%d %b %Y"))
+
+ggplot() +
+  # light guides showing each phase down through the data rows
+  geom_rect(data = phases, aes(xmin = start, xmax = end + 1, ymin = 0.5, ymax = 2.5),
+            fill = phase_cols, alpha = 0.18) +
+  geom_vline(xintercept = c(phases$start, max(phases$end) + 1), colour = "white", linewidth = 0.8) +
+  # phase row
+  geom_rect(data = phases, aes(xmin = start, xmax = end + 1, ymin = y - 0.38, ymax = y + 0.38),
+            fill = phase_cols, colour = "white", linewidth = 0.8) +
+  geom_text(data = phases, aes(x = start + (end - start) / 2, y = y, label = label),
+            size = 3, lineheight = 0.9, colour = "grey15") +
+  # data rows
+  geom_rect(data = data_runs, aes(xmin = start, xmax = end, ymin = y - 0.16, ymax = y + 0.16, fill = row),
+            show.legend = FALSE) +
+  geom_text(data = ends, aes(x = start, y = y + 0.3, label = format(start, "%d %b %Y")),
+            hjust = 0, size = 3, colour = "grey20") +
+  geom_text(data = ends, aes(x = end, y = y + 0.3, label = end_lab),
+            hjust = 1, size = 3, colour = "grey20") +
+  scale_fill_manual(values = c(v1 = "#1b7f79", v2 = "#d9822b")) +
+  annotate("text", x = as.Date("2021-08-31"), y = 1.5, label = "no MITMA data",
+           size = 3.4, colour = "grey35", fontface = "italic") +
+  scale_y_continuous(breaks = rows, labels = names(rows), expand = c(0, 0), limits = c(0.5, 3.45)) +
+  # x-axis ticks at every phase boundary
+  scale_x_date(breaks = c(phases$start, max(phases$end) + 1), date_labels = "%d %b\n%Y",
+               limits = win, expand = c(0, 0)) +
+  labs(title = "COVID phases and MITMA mobility data", x = NULL, y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid = element_blank(), axis.text.y = element_text(face = "bold", size = 12),
+        axis.text.x = element_text(size = 9), plot.title.position = "plot",
+        plot.margin = margin(5, 25, 5, 5), axis.ticks.x = element_line(colour = "grey60"))
+
+
+ggsave("results/figures/covid_phases_mobility.png", width = 12, height = 3.8, dpi = 300)
+```
+
+## Notes
+
+- v1 ends on 9 May 2021 because MITMA's v1 study was made for the state of alarm, which ended that day.
+- v1 and v2 use different methods, so numbers from the two series are not directly comparable.
+- After 28 March 2022 reported cases are no longer comparable with earlier periods (testing limited to vulnerable people).
