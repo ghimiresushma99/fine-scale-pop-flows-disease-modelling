@@ -21,6 +21,13 @@ Two separate things, compared at the end:
 ```{r}
 library(spanishoddata)
 library(ggplot2)
+library(here)
+
+# spanishoddata's own working folder: inside this repo, NOT in Sciebo
+# (add data/derived/spanishoddata_local/ to .gitignore)
+spod_set_data_dir(here("data", "derived", "spanishoddata_local"))
+
+dir.create(here("results", "figures"), showWarnings = FALSE, recursive = TRUE)
 ```
 
 ## 1. COVID phases
@@ -33,14 +40,14 @@ phases <- data.frame(
   start = as.Date(c("2020-01-31", "2020-03-14", "2020-06-22", "2020-10-25",
                     "2021-05-10", "2021-12-24", "2022-03-28")),
   end   = as.Date(c("2020-03-13", "2020-06-21", "2020-10-24", "2021-05-09",
-                    "2021-12-23", "2022-03-27", "2022-06-30")),
+                    "2021-12-23", "2022-03-27", "2022-07-25")),
   defined_by = c("First case in Spain (31 Jan) until state of alarm",
                  "Lockdown, then easing (Barcelona Phase 1 on 25 May, Phase 2 on 8 Jun); ended 21 Jun",
                  "No national restrictions; second wave builds",
                  "Curfew 25 Oct until lifted 9 May; regional closures",
                  "No state of alarm; summer curfew 16 Jul - 24 Aug 2021",
                  "Omicron restrictions: curfew 24 Dec - 20 Jan; most measures lifted 28 Jan (variant itself spreading from early Dec)",
-                 "From 28 Mar 2022 mild cases no longer tested (shown until Jun 2022)")
+                 "From 28 Mar 2022 mild cases no longer tested (shown until the end of the case data, 25 Jul 2022)")
 )
 phases$days <- as.integer(phases$end - phases$start) + 1
 knitr::kable(phases[, c("phase", "start", "end", "days", "defined_by")])
@@ -72,7 +79,7 @@ knitr::kable(phases[, c("phase", "days", "v1_days", "v2_days", "coverage")])
 ```{r}
 #| fig-width: 12
 #| fig-height: 3.8
-win <- as.Date(c("2020-01-31", "2022-07-01"))
+win <- as.Date(c("2020-01-31", "2022-07-26"))
 
 # continuous bars from single days
 to_runs <- function(d, label) {
@@ -128,8 +135,7 @@ ggplot() +
         axis.text.x = element_text(size = 9), plot.title.position = "plot",
         plot.margin = margin(5, 25, 5, 5), axis.ticks.x = element_line(colour = "grey60"))
 
-
-ggsave("results/figures/covid_phases_mobility.png", width = 12, height = 3.8, dpi = 300)
+ggsave(here("results", "figures", "covid_phases_mobility.png"), width = 12, height = 3.8, dpi = 300)
 ```
 
 ## Notes

@@ -1,0 +1,151 @@
+---
+title: "Barcelona: MITMA districts, health zones and census sections"
+author: "Sushma Ghimire"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## What this shows
+
+Three ways Barcelona city is divided, from coarse to fine:
+
+| Zoning | Used for |
+|---|---|
+| **MITMA districts** | mobility (trips between zones) |
+| **Health zones (ABS)** | COVID-19 cases |
+| **Census sections** | population and socio-economic data, the target of the downscaling |
+
+The shared Sciebo data is **only read**.
+
+## Settings
+
+```{r}
+library(sf)
+library(ggplot2)
+library(here)
+
+sciebo_data <- Sys.getenv("SPAIN_DATA_DIR", "D:/Thesis/sciebo/Spain-data/data")
+crs_cat <- 25831   # ETRS89 / UTM 31N, the projected CRS for Catalonia
+
+dir.create(here("results", "figures"), showWarnings = FALSE, recursive = TRUE)
+
+# helper: find the column whose values start with a given code (e.g. "08019" = Barcelona)
+find_code_col <- function(x, prefix) {
+  d <- st_drop_geometry(x)
+  hit <- vapply(d, function(v) any(startsWith(as.character(v), prefix), na.rm = TRUE), logical(1))
+  names(d)[hit][1]
+}
+```
+
+## Read the three layers
+
+```{r}
+# 1. MITMA districts (v1)
+mitma_file <- file.path(sciebo_data, "spanish_od", "raw_data_cache", "v1",
+                        "zonificacion-distritos", "distritos_mitma.shp")
+mitma <- st_read(mitma_file, quiet = TRUE)
+id_col <- find_code_col(mitma, "08019")
+cat("MITMA id column:", id_col, "\n")
+mitma_bcn <- mitma[startsWith(as.character(mitma[[id_col]]), "08019"), ] |> st_transform(crs_cat)
+
+# 2. Health zones (ABS) of Barcelona city
+abs_file <- file.path(sciebo_data, "health_data", "catalunya", "boundaries", "barcelona_ciutat_abs.gpkg")
+abs_bcn <- st_read(abs_file, quiet = TRUE) |> st_transform(crs_cat)
+
+# 3. Census sections (INE 2020), read straight from the zip, nothing unpacked
+sec_dir <- file.path(sciebo_data, "covariates", "raw", "ine_sections_2020")
+sec_zip <- file.path(sec_dir, "seccionado_2020.zip")
+sec_src <- paste0("/vsizip/", sec_zip)
+
+print(st_layers(sec_src))                      # which maps are inside the zip
+sections <- st_read(sec_src, layer = st_layers(sec_src)$name[1], quiet = TRUE)
+
+sec_col <- if ("CUSEC" %in% names(sections)) "CUSEC" else find_code_col(sections, "08019")
+cat("Section id column:", sec_col, "\n")
+sec_bcn <- sections[startsWith(as.character(sections[[sec_col]]), "08019"), ] |> st_transform(crs_cat)
+
+counts <- c(mitma = nrow(mitma_bcn), abs = nrow(abs_bcn), sections = nrow(sec_bcn))
+print(counts)
+```
+
+## Summary per zone
+
+```{r}
+# area of every zone, in km2 (the layers are already in a metre-based CRS, EPSG:25831)
+zone_areas <- rbind(
+  data.frame(zoning = "MITMA districts",   area_km2 = as.numeric(st_area(mitma_bcn)) / 1e6),
+  data.frame(zoning = "Health zones (ABS)", area_km2 = as.numeric(st_area(abs_bcn))   / 1e6),
+  data.frame(zoning = "Census sections",   area_km2 = as.numeric(st_area(sec_bcn))   / 1e6)
+)
+zone_areas$zoning <- factor(zone_areas$zoning, levels = unique(zone_areas$zoning))
+
+size_table <- do.call(rbind, lapply(split(zone_areas, zone_areas$zoning), function(x) data.frame(
+  zoning      = x$zoning[1],
+  n_zones     = nrow(x),
+  min_km2     = min(x$area_km2),
+  median_km2  = median(x$area_km2),
+  mean_km2    = mean(x$area_km2),
+  max_km2     = max(x$area_km2),
+  total_km2   = sum(x$area_km2)
+)))
+knitr::kable(size_table, digits = 3, row.names = FALSE)
+
+write.csv(size_table, here("results", "tables", "bcn_zoning_sizes.csv"), row.names = FALSE)
+```
+
+
+## Side by side
+
+```{r}
+#| fig-width: 14
+#| fig-height: 5.5
+lab <- c(
+  mitma    = paste0("MITMA districts (", counts["mitma"], ")\nmobility"),
+  abs      = paste0("Health zones, ABS (", counts["abs"], ")\nCOVID-19 cases"),
+  sections = paste0("Census sections (", counts["sections"], ")\npopulation")
+)
+layers <- rbind(
+  st_sf(layer = lab["mitma"],    geometry = st_geometry(mitma_bcn)),
+  st_sf(layer = lab["abs"],      geometry = st_geometry(abs_bcn)),
+  st_sf(layer = lab["sections"], geometry = st_geometry(sec_bcn))
+)
+layers$layer <- factor(layers$layer, levels = lab)
+
+ggplot(layers) +
+  geom_sf(aes(fill = layer), colour = "white", linewidth = 0.15, show.legend = FALSE) +
+  scale_fill_manual(values = setNames(c("#1b7f79", "#b2182b", "#4d4d4d"), lab)) +
+  facet_wrap(~ layer, nrow = 1) +
+  labs(title = "Barcelona city: three zonings, from coarse to fine") +
+  theme_void(base_size = 12) +
+  theme(strip.text = element_text(size = 12, margin = margin(b = 6)),
+        plot.title = element_text(margin = margin(b = 10)))
+
+ggsave(here("results", "figures", "bcn_zonings_side_by_side.png"), width = 14, height = 5.5, dpi = 300)
+```
+
+## On top of each other
+
+```{r}
+#| fig-width: 9
+#| fig-height: 9
+ggplot() +
+  geom_sf(data = sec_bcn,   fill = "grey97", colour = "grey75", linewidth = 0.45) +
+  geom_sf(data = abs_bcn,   fill = NA, colour = "#b2182b", linewidth = 0.45) +
+  geom_sf(data = mitma_bcn, fill = NA, colour = "#1b7f79", linewidth = 1.1) +
+  labs(title = "Barcelona city: how the zonings fit together",
+       subtitle = "Teal = MITMA districts. Red = health zones (ABS). Grey = census sections.") +
+  theme_void(base_size = 12)
+
+ggsave(here("results", "figures", "bcn_zonings_overlay.png"), width = 9, height = 9, dpi = 300)
+```
+
+## Notes
+
+- MITMA districts are built from INE census districts, so census sections should sit neatly inside them.
+- Health zones (ABS) follow different boundaries, so they do not nest inside MITMA districts. This is why mobility and cases cannot be compared zone by zone without converting one to the other.

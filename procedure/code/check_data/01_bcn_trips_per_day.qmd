@@ -1,0 +1,268 @@
+---
+title: "Barcelona mobility and COVID-19 cases (MITMA v1)"
+author: "Sushma Ghimire"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## What this does
+
+1. Counts MITMA trips for **every day of v1** (14 Feb 2020 – 9 May 2021) for Barcelona city:
+   - **trips within Barcelona** (start and end in one of Barcelona's 10 districts)
+   - **trips touching Barcelona** (start or end in Barcelona)
+2. Counts **confirmed COVID-19 cases per day** in Barcelona city (PCR + antigen).
+3. Plots mobility, cases, and both together, with the COVID phases shaded.
+
+The shared Sciebo data is **only read**. Everything this file writes goes into this repository.
+
+## Settings
+
+```{r}
+library(spanishoddata)
+library(dplyr)
+library(ggplot2)
+library(here)
+
+# spanishoddata's own working folder: inside this repo, NOT in Sciebo
+# (add data/derived/spanishoddata_local/ to .gitignore)
+spod_set_data_dir(here("data", "derived", "spanishoddata_local"))
+
+# shared data in Sciebo: READ ONLY
+# others can set the environment variable SPAIN_DATA_DIR instead of editing this line
+sciebo_data <- Sys.getenv("SPAIN_DATA_DIR", "D:/Thesis/sciebo/Spain-data/data")
+
+dir.create(here("data", "processed"), showWarnings = FALSE, recursive = TRUE)
+dir.create(here("results", "figures"), showWarnings = FALSE, recursive = TRUE)
+```
+
+## COVID phases
+
+Used by all plots below.
+
+```{r}
+# phases covered by MITMA v1
+phases <- data.frame(
+  phase = c("Pre-", "First state of alarm", "New normality", "Second state of alarm"),
+  start = as.Date(c("2020-02-14", "2020-03-14", "2020-06-22", "2020-10-25")),
+  end   = as.Date(c("2020-03-13", "2020-06-21", "2020-10-24", "2021-05-09"))
+)
+phase_cols <- c("#d9d9d9", "#e8836b", "#f6c89f", "#8fb9d9")
+
+# all phases (same definitions as in 00_data_availability.qmd)
+phases_all <- data.frame(
+  phase = c("Pre-", "First state\nof alarm", "New\nnormality", "Second state\nof alarm",
+            "After state of alarm\n(Delta)", "Omicron", "After acute\nphase"),
+  start = as.Date(c("2020-01-31", "2020-03-14", "2020-06-22", "2020-10-25",
+                    "2021-05-10", "2021-12-24", "2022-03-28")),
+  end   = as.Date(c("2020-03-13", "2020-06-21", "2020-10-24", "2021-05-09",
+                    "2021-12-23", "2022-03-27", "2022-07-25"))
+)
+phase_cols_all <- c("#d9d9d9", "#e8836b", "#f6c89f", "#8fb9d9", "#cfe3c2", "#b6a6d6", "#e6e6e6")
+```
+
+## 1. Mobility
+
+### Connect to the database (read only)
+
+```{r}
+db_dir  <- file.path(sciebo_data, "spanish_od", "clean_data", "v1", "tabular", "duckdb")
+db_file <- list.files(db_dir, pattern = "\\.duckdb$", full.names = TRUE)
+print(basename(db_file))
+
+od <- spod_connect(db_file[grepl("od", basename(db_file))][1], temp_path = tempdir())
+colnames(od)
+```
+
+### Count trips per day
+
+Barcelona city's MITMA districts all start with `08019` (province 08, municipality 019).
+
+```{r}
+trips <- od |>
+  mutate(o_bcn = substr(id_origin, 1, 5) == "08019",
+         d_bcn = substr(id_destination, 1, 5) == "08019") |>
+  filter(o_bcn | d_bcn) |>
+  group_by(date) |>
+  summarise(trips_within_bcn   = sum(ifelse(o_bcn & d_bcn, n_trips, 0), na.rm = TRUE),
+            trips_touching_bcn = sum(n_trips, na.rm = TRUE)) |>
+  arrange(date) |>
+  collect()
+
+spod_disconnect(od)
+
+trips <- as.data.frame(trips)
+trips$date <- as.Date(trips$date)
+write.csv(trips, here("data", "processed", "bcn_trips_per_day.csv"), row.names = FALSE)
+
+# 7-day averages smooth out the weekday / weekend pattern
+trips$within_7d   <- as.numeric(stats::filter(trips$trips_within_bcn,   rep(1 / 7, 7), sides = 2))
+trips$touching_7d <- as.numeric(stats::filter(trips$trips_touching_bcn, rep(1 / 7, 7), sides = 2))
+
+cat("Days:", nrow(trips), "  from", format(min(trips$date)), "to", format(max(trips$date)), "\n")
+knitr::kable(head(trips))
+```
+
+### Plot: mobility
+
+```{r}
+#| fig-width: 12
+#| fig-height: 4.5
+ggplot() +
+  geom_rect(data = phases, aes(xmin = start, xmax = end + 1, ymin = -Inf, ymax = Inf, fill = phase),
+            alpha = 0.35, show.legend = FALSE) +
+  scale_fill_manual(values = setNames(phase_cols, phases$phase)) +
+  geom_text(data = phases, aes(x = start + (end - start) / 2, y = Inf, label = phase),
+            vjust = 1.5, size = 3.2, colour = "grey25") +
+  # within Barcelona (teal)
+  geom_line(data = trips, aes(date, trips_within_bcn / 1e6), colour = "#1b7f79", alpha = 0.3, linewidth = 0.4) +
+  geom_line(data = trips, aes(date, within_7d / 1e6), colour = "#1b7f79", linewidth = 1) +
+  # into, out of or within Barcelona (purple)
+  geom_line(data = trips, aes(date, trips_touching_bcn / 1e6), colour = "#7a0177", alpha = 0.3, linewidth = 0.4) +
+  geom_line(data = trips, aes(date, touching_7d / 1e6), colour = "#7a0177", linewidth = 1) +
+  scale_x_date(breaks = c(phases$start, max(phases$end) + 1), date_labels = "%d %b\n%Y",
+               expand = c(0, 0)) +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.15))) +
+  labs(title = "Trips per day, Barcelona city (MITMA v1)",
+       subtitle = "Teal = within Barcelona. Purple = into, out of or within Barcelona. Thin = daily, thick = 7-day average.",
+       x = NULL, y = "Trips (millions)") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), plot.title.position = "plot",
+        plot.margin = margin(5, 30, 5, 5))
+
+ggsave(here("results", "figures", "bcn_trips_per_day.png"), width = 12, height = 4.5, dpi = 300)
+```
+
+## 2. COVID-19 cases
+
+### Read cases (read only)
+
+```{r}
+cases_file <- file.path(sciebo_data, "health_data", "catalunya", "data", "covid19_abs_catalunya.csv")
+cases_raw <- read.csv(cases_file, encoding = "UTF-8")
+cases_raw$date <- as.Date(cases_raw$TipusCasData, format = "%d/%m/%Y")
+
+# what's in the file
+cat("Dates:", format(min(cases_raw$date)), "to", format(max(cases_raw$date)), "\n")
+print(table(cases_raw$TipusCasDescripcio))
+print(unique(cases_raw$RegioSanitariaDescripcio))
+
+# Barcelona city, confirmed cases of current infection (PCR + antigen)
+bcn_all <- subset(cases_raw,
+                  grepl("BARCELONA CIUTAT", toupper(RegioSanitariaDescripcio)) &
+                  TipusCasDescripcio %in% c("Positiu PCR", "Positiu TAR"))
+cases_daily <- aggregate(NumCasos ~ date, data = bcn_all, FUN = sum)
+
+# all days from the first phase to the end of the case data; a day with no rows = 0 cases
+cases_all <- merge(data.frame(date = seq(min(phases_all$start), max(cases_raw$date), by = "day")),
+                   cases_daily, all.x = TRUE)
+cases_all$NumCasos[is.na(cases_all$NumCasos)] <- 0
+cases_all$cases_7d <- as.numeric(stats::filter(cases_all$NumCasos, rep(1 / 7, 7), sides = 2))
+
+write.csv(cases_all[, c("date", "NumCasos")], here("data", "processed", "bcn_cases_per_day.csv"),
+          row.names = FALSE)
+
+# same days as the mobility data (for the combined plot)
+cases <- cases_all[cases_all$date %in% trips$date, ]
+cat("Barcelona cases during MITMA v1:", sum(cases$NumCasos), "\n")
+```
+
+### Plot: cases, all phases
+
+```{r}
+#| fig-width: 12
+#| fig-height: 5
+ggplot() +
+  # COVID phases
+  geom_rect(data = phases_all, aes(xmin = start, xmax = end + 1, ymin = -Inf, ymax = Inf, fill = phase),
+            alpha = 0.35, show.legend = FALSE) +
+  scale_fill_manual(values = setNames(phase_cols_all, phases_all$phase)) +
+  geom_text(data = phases_all, aes(x = start + (end - start) / 2, y = Inf, label = phase),
+            vjust = 1.2, size = 3, lineheight = 0.9, colour = "grey25") +
+  # cases
+  geom_line(data = cases_all, aes(date, NumCasos), colour = "#b2182b", alpha = 0.3, linewidth = 0.4) +
+  geom_line(data = cases_all, aes(date, cases_7d), colour = "#b2182b", linewidth = 1) +
+  # when the case count changed meaning (grey)
+  geom_vline(xintercept = as.Date(c("2021-01-04", "2022-03-28")), linetype = "dashed", colour = "grey30") +
+  annotate("text", x = as.Date("2021-01-04"), y = Inf, label = "antigen tests\ncounted from here",
+           hjust = -0.05, vjust = 12, size = 2.8, colour = "grey30") +
+  annotate("text", x = as.Date("2022-03-28"), y = Inf, label = "mild cases\nno longer tested",
+           hjust = -0.05, vjust = 7, size = 2.8, colour = "grey30") +
+  # vaccination layers (green)
+  geom_vline(xintercept = as.Date(c("2020-12-27", "2021-02-22", "2021-06-17")), linetype = "dashed",
+             colour = "#1a9850", linewidth = 0.7) +
+  annotate("text", x = as.Date("2020-12-27"), y = Inf, label = "vaccination:\ncare homes +\nhealth workers",
+           hjust = 1.05, vjust = 7, size = 2.8, colour = "#1a9850") +
+  annotate("text", x = as.Date("2021-02-22"), y = Inf, label = "general population\n(over-80s first)",
+           hjust = -0.05, vjust = 7, size = 2.8, colour = "#1a9850") +
+  annotate("text", x = as.Date("2021-06-17"), y = Inf, label = "under-40s\ncan book",
+           hjust = -0.05, vjust = 7, size = 2.8, colour = "#1a9850") +
+  # axes and style
+  scale_x_date(breaks = c(phases_all$start, max(phases_all$end) + 1), date_labels = "%d %b\n%Y",
+               expand = c(0, 0)) +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.2)), labels = scales::comma) +
+  labs(title = "Confirmed COVID-19 cases per day, Barcelona city",
+       subtitle = "PCR + antigen positives. Thin = daily, thick = 7-day average. Green = vaccination steps. Source: Departament de Salut.",
+       x = NULL, y = "Cases per day") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), plot.title.position = "plot",
+        plot.margin = margin(5, 30, 5, 5))
+
+ggsave(here("results", "figures", "bcn_cases_all_phases.png"), width = 12, height = 5, dpi = 300)
+```
+
+## 3. Mobility and cases together
+
+Trips on the left axis, cases on the right axis.
+
+```{r}
+#| fig-width: 12
+#| fig-height: 5.5
+# scale factor so cases fit on the trips axis
+k <- max(trips$touching_7d / 1e6, na.rm = TRUE) / max(cases$cases_7d, na.rm = TRUE)
+
+lines <- rbind(
+  data.frame(date = trips$date, daily = trips$trips_within_bcn / 1e6,   avg = trips$within_7d / 1e6,
+             series = "Trips within Barcelona"),
+  data.frame(date = trips$date, daily = trips$trips_touching_bcn / 1e6, avg = trips$touching_7d / 1e6,
+             series = "Trips into, out of or within Barcelona"),
+  data.frame(date = cases$date, daily = cases$NumCasos * k,             avg = cases$cases_7d * k,
+             series = "Confirmed cases (right axis)")
+)
+lines$series <- factor(lines$series, levels = unique(lines$series))
+
+ggplot() +
+  geom_rect(data = phases, aes(xmin = start, xmax = end + 1, ymin = -Inf, ymax = Inf, fill = phase),
+            alpha = 0.35, show.legend = FALSE) +
+  scale_fill_manual(values = setNames(phase_cols, phases$phase)) +
+  geom_text(data = phases, aes(x = start + (end - start) / 2, y = Inf, label = phase),
+            vjust = 1.5, size = 3.2, colour = "grey25") +
+  geom_line(data = lines, aes(date, daily, colour = series), linewidth = 0.4, alpha = 0.3, show.legend = FALSE) +
+  geom_line(data = lines, aes(date, avg, colour = series), linewidth = 1) +
+  scale_colour_manual(values = c("#1b7f79", "#7a0177", "#b2182b"), name = NULL) +
+  scale_y_continuous(name = "Trips per day (millions)", limits = c(0, NA),
+                     expand = expansion(mult = c(0, 0.15)),
+                     sec.axis = sec_axis(~ . / k, name = "Confirmed COVID-19 cases per day")) +
+  scale_x_date(breaks = c(phases$start, max(phases$end) + 1), date_labels = "%d %b\n%Y", expand = c(0, 0)) +
+  labs(title = "Mobility and COVID-19 cases, Barcelona city",
+       subtitle = "Thin = daily, thick = 7-day average. Sources: MITMA v1, Departament de Salut.", x = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), plot.title.position = "plot", legend.position = "bottom",
+        axis.title.y.right = element_text(colour = "#b2182b"), axis.text.y.right = element_text(colour = "#b2182b"),
+        plot.margin = margin(5, 30, 5, 5))
+
+ggsave(here("results", "figures", "bcn_mobility_cases_one_panel.png"), width = 12, height = 5.5, dpi = 300)
+```
+
+## Notes
+
+- Daily values go up and down every week (weekdays vs weekends); the 7-day average shows the trend.
+- MITMA's "normal" reference week is 14–20 February 2020.
+- Cases: only PCR and antigen positives (current infections). Antibody tests (ELISA, rapid antibody) are left out because they show past infections.
+- Spring 2020: very few tests, so the first wave looks smaller than it was.
+- From 28 March 2022 mild cases were no longer tested, so later case counts are not comparable.
