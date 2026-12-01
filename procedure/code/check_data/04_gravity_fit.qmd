@@ -499,7 +499,471 @@ print(round(summary_tab[order(-summary_tab$zones), ], 3))
 cat("\nAll fits converged:", all(scale_res$converged), "\n")
 ```
 
-
 ```{r}
 summary(warnings())
+```
+
+## 12. Road distance and travel time (from the local OSM extract)
+```{r}
+
+library(dodgr)
+bcn <- here("data", "derived", "bcn")
+
+# column names of origin and destination in `pairs` (change here if yours are different)
+o_col <- "id_origin"; d_col <- "id_destination"
+stopifnot(all(c(o_col, d_col) %in% names(pairs)))
+
+# 1. car roads only (no footpaths, tracks, cycleways)
+car_classes <- c("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
+                 "secondary", "secondary_link", "tertiary", "tertiary_link",
+                 "unclassified", "residential", "living_street", "service")
+roads <- st_read(file.path(bcn, "osm_bcn.gpkg"), layer = "roads", quiet = TRUE)
+roads <- roads[roads$fclass %in% car_classes, c("osm_id", "fclass")]   # drop oneway/maxspeed (Geofabrik codes confuse dodgr)
+roads <- suppressWarnings(st_cast(roads, "LINESTRING"))
+
+# 2. build the road network and keep the biggest connected part
+graph <- weight_streetnet(roads, wt_profile = "motorcar", type_col = "fclass", id_col = "osm_id")
+graph <- graph[graph$component == 1, ]
+cat("Road network edges:", format(nrow(graph), big.mark = ","), "\n")
+
+# 3. population-weighted centre of each district (from the census sections)
+sec <- st_read(file.path(bcn, "sections.gpkg"), quiet = TRUE)
+xy  <- st_coordinates(st_point_on_surface(st_geometry(sec)))
+cen <- data.frame(ID = sec$mitma_id, x = xy[, 1], y = xy[, 2], w = sec$pop) |>
+  group_by(ID) |>
+  summarise(x = weighted.mean(x, w), y = weighted.mean(y, w), .groups = "drop") |>
+  as.data.frame()
+cen_ll <- st_as_sf(cen, coords = c("x", "y"), crs = 25831) |> st_transform(4326)
+pts    <- data.frame(x = st_coordinates(cen_ll)[, 1], y = st_coordinates(cen_ll)[, 2])
+
+# 4. snap each centre to the nearest road point, and check how far it had to move
+v   <- dodgr_vertices(graph)
+idx <- match_points_to_verts(v, pts)
+cen$vert <- v$id[idx]
+snap_m <- as.numeric(st_distance(cen_ll, st_as_sf(v[idx, ], coords = c("x", "y"), crs = 4326), by_element = TRUE))
+cat("Snapping distance (m): median", round(median(snap_m)), "  max", round(max(snap_m)), "\n")
+
+# 5. shortest road distance (km) and travel time (min) between all district centres
+graph_c <- dodgr_contract_graph(graph, verts = cen$vert)   # smaller network, same routes, much faster
+D  <- dodgr_dists(graph_c, from = cen$vert, to = cen$vert) / 1000
+Tm <- dodgr_times(graph_c, from = cen$vert, to = cen$vert) / 60
+dimnames(D) <- dimnames(Tm) <- list(cen$ID, cen$ID)
+
+pairs$road_km  <- D[cbind(as.character(pairs[[o_col]]), as.character(pairs[[d_col]]))]
+pairs$road_min <- Tm[cbind(as.character(pairs[[o_col]]), as.character(pairs[[d_col]]))]
+
+# 6. trips inside the same district: road distance is 0 there, so use straight distance x typical detour
+off    <- pairs[[o_col]] != pairs[[d_col]]
+detour <- median(pairs$road_km[off] / pairs$dist_km[off], na.rm = TRUE)
+speed  <- median(pairs$road_km[off] / pairs$road_min[off], na.rm = TRUE)   # km per minute
+pairs$road_km[!off]  <- pairs$dist_km[!off] * detour
+pairs$road_min[!off] <- pairs$road_km[!off] / speed
+
+stopifnot(all(is.finite(pairs$road_km)), all(is.finite(pairs$road_min)), all(pairs$road_km > 0))
+
+cat("Typical detour (road km / straight km):", round(detour, 2),
+    "   typical speed:", round(speed * 60), "km/h\n")
+
+# 7. which pairs have the biggest detour? (Collserola / Llobregat should show up here)
+pairs$detour <- pairs$road_km / pairs$dist_km
+top_detour <- pairs[off, ] |> arrange(desc(detour)) |> head(15)
+knitr::kable(top_detour[, c(o_col, d_col, "dist_km", "road_km", "road_min", "detour", "trips")], digits = 2)
+```
+
+```{r}
+# Chunk 12b – refit with road distance / time and compare
+cpc <- function(obs, pred) 2 * sum(pmin(obs, pred)) / (sum(obs) + sum(pred))
+
+fit_road_km <- glm.nb(trips ~ log(pop_o) + log(pop_d) + log(road_km) + road_km + offset(log(share_obs)),
+                      data = pairs, control = glm.control(maxit = 100))
+fit_road_min <- glm.nb(trips ~ log(pop_o) + log(pop_d) + log(road_min) + road_min + offset(log(share_obs)),
+                       data = pairs, control = glm.control(maxit = 100))
+
+compare <- data.frame(
+  model = c("straight-line km (fit3)", "road km", "road time (min)"),
+  AIC   = round(c(AIC(fit3), AIC(fit_road_km), AIC(fit_road_min))),
+  CPC   = round(c(cpc(pairs$trips, fitted(fit3)),
+                  cpc(pairs$trips, fitted(fit_road_km)),
+                  cpc(pairs$trips, fitted(fit_road_min))), 3)
+)
+knitr::kable(compare)
+write.csv(compare, here("results", "tables", "gravity_road_compare.csv"), row.names = FALSE)
+
+# did the barrier pairs get better?  ratio = predicted / observed (1 = perfect)
+pairs$pred_straight <- fitted(fit3)
+pairs$pred_road     <- fitted(fit_road_min)
+check <- pairs[off, ] |> arrange(desc(detour)) |> head(15) |>
+  mutate(ratio_straight = pred_straight / trips, ratio_road = pred_road / trips)
+knitr::kable(check[, c(o_col, d_col, "detour", "trips", "ratio_straight", "ratio_road")], digits = 2)
+```
+
+
+
+```{r}
+# ---- helpers ----
+tc <- intersect(c("highway", "fclass"), names(graph))[1]          # name of the road-type column in the graph
+lookup <- function(M) {
+  dimnames(M) <- list(cen$ID, cen$ID)
+  M[cbind(as.character(pairs[[o_col]]), as.character(pairs[[d_col]]))]
+}
+fill_diag <- function(x) {                                         # same-district pairs: straight km x typical detour
+  r <- median(x[off] / pairs$dist_km[off], na.rm = TRUE)
+  x[!off] <- pairs$dist_km[!off] * r
+  x
+}
+
+# ---- A. did some centres snap onto a motorway? ----
+cat("Road type the centres snapped to:\n")
+print(table(graph[[tc]][match(cen$vert, graph$from_id)], useNA = "ifany"))
+
+# re-snap to local roads only (no motorways / trunks), then car distance again
+fast <- c("motorway", "motorway_link", "trunk", "trunk_link")
+v_loc <- dodgr_vertices(graph[!graph[[tc]] %in% fast, ])
+cen$vert_car <- v_loc$id[match_points_to_verts(v_loc, pts)]
+gc_car <- dodgr_contract_graph(graph, verts = cen$vert_car)
+pairs$car_km <- fill_diag(lookup(dodgr_dists(gc_car, from = cen$vert_car, to = cen$vert_car) / 1000))
+
+# ---- B. walking network: all OSM ways incl. footways, paths, stairs ----
+roads_all <- st_read(file.path(bcn, "osm_bcn.gpkg"), layer = "roads", quiet = TRUE)[, c("osm_id", "fclass")]
+roads_all <- suppressWarnings(st_cast(roads_all, "LINESTRING"))
+g_walk <- weight_streetnet(roads_all, wt_profile = "foot", type_col = "fclass", id_col = "osm_id")
+g_walk <- g_walk[g_walk$component == 1, ]
+v_w <- dodgr_vertices(g_walk)
+cen$vert_walk <- v_w$id[match_points_to_verts(v_w, pts)]
+gc_walk <- dodgr_contract_graph(g_walk, verts = cen$vert_walk)
+pairs$walk_km <- fill_diag(lookup(dodgr_dists(gc_walk, from = cen$vert_walk, to = cen$vert_walk) / 1000))
+
+stopifnot(all(is.finite(pairs$car_km)), all(is.finite(pairs$walk_km)))
+pairs$detour_car  <- pairs$car_km  / pairs$dist_km
+pairs$detour_walk <- pairs$walk_km / pairs$dist_km
+cat("Median detour  car:", round(median(pairs$detour_car[off]), 2),
+    "  walk:", round(median(pairs$detour_walk[off]), 2), "\n")
+
+# ---- C. fit and compare ----
+nb <- function(f) glm.nb(f, data = pairs, control = glm.control(maxit = 100))
+base <- trips ~ log(pop_o) + log(pop_d) + offset(log(share_obs))
+
+fits <- list(
+  "straight km (fit3)"            = fit3,
+  "car km, re-snapped"            = nb(update(base, . ~ . + log(car_km)  + car_km)),
+  "walk km"                       = nb(update(base, . ~ . + log(walk_km) + walk_km)),
+  "straight km + car detour"      = nb(update(base, . ~ . + log(dist_km) + dist_km + log(detour_car))),
+  "straight km + walk detour"     = nb(update(base, . ~ . + log(dist_km) + dist_km + log(detour_walk)))
+)
+compare2 <- data.frame(
+  model = names(fits),
+  AIC   = round(sapply(fits, AIC)),
+  CPC   = round(sapply(fits, function(f) cpc(pairs$trips, fitted(f))), 3),
+  detour_coef = round(sapply(fits, function(f) {
+    cf <- coef(f); k <- grep("detour", names(cf)); if (length(k)) cf[k] else NA }), 3),
+  row.names = NULL
+)
+knitr::kable(compare2)
+write.csv(compare2, here("results", "tables", "gravity_road_compare.csv"), row.names = FALSE)
+```
+
+
+```{r}
+saveRDS(pairs[, c(o_col, d_col, "car_km", "walk_km")], here("data", "derived", "bcn", "network_dist_districts.rds"))
+```
+
+
+## 13. M3: destination features from OSM (POIs, stations)
+```{r}
+zones_f <- st_read(file.path(bcn, "zones_mitma.gpkg"), quiet = TRUE)[, "ID"]   # EPSG:25831
+osm_f   <- file.path(bcn, "osm_bcn.gpkg")
+
+# read an OSM layer as points in metres (polygons -> a point inside them)
+to_points <- function(layer) {
+  x <- st_read(osm_f, layer = layer, quiet = TRUE)[, c("osm_id", "code", "fclass")]
+  x <- st_transform(x, 25831)
+  if (!all(st_geometry_type(x) == "POINT")) x <- suppressWarnings(st_point_on_surface(st_make_valid(x)))
+  x
+}
+# which district is each point in?
+district_of <- function(pts) {
+  i <- sapply(st_intersects(pts, zones_f), function(k) if (length(k)) k[1] else NA)
+  zones_f$ID[i]
+}
+
+# 1. POIs (points + areas), grouped by the Geofabrik code
+pois <- rbind(to_points("pois"), to_points("pois_a"))
+cd <- as.integer(pois$code)
+pois$group <- ifelse(cd %/% 100 == 23, "food",                 # restaurants, cafés, bars
+              ifelse(cd %/% 100 == 25, "shop",                 # shops, supermarkets
+              ifelse(cd >= 2080 & cd < 2090, "education",      # schools, universities
+              ifelse(cd %/% 100 == 21, "health",               # hospitals, clinics, pharmacies
+              ifelse(cd %/% 100 == 22, "leisure",              # sports, parks, cinemas
+              ifelse(cd %/% 100 %in% c(20, 26), "services",    # town hall, post, banks ...
+                     "other"))))))
+pois$ID <- district_of(pois)
+pois <- pois[!is.na(pois$ID), ]
+
+tab  <- table(factor(pois$ID, levels = zones_f$ID), pois$group)
+feat <- as.data.frame.matrix(tab)
+feat$poi_all <- rowSums(tab)
+feat$ID <- rownames(feat)
+
+# 2. train / metro stations (Geofabrik puts metro stations under railway_station too)
+tr   <- to_points("transport")
+rail <- tr[tr$fclass %in% c("railway_station", "railway_halt"), ]
+rail$ID <- district_of(rail)
+feat$rail <- as.vector(table(factor(rail$ID, levels = zones_f$ID)))
+
+write.csv(feat, file.path(bcn, "district_features.csv"), row.names = FALSE)
+cat("POIs in study districts:", format(nrow(pois), big.mark = ","),
+    "   stations:", sum(feat$rail), "   districts with a station:", sum(feat$rail > 0), "of", nrow(feat), "\n")
+knitr::kable(head(feat[order(-feat$poi_all), ], 10), row.names = FALSE)
+knitr::kable(feat[feat$ID %in% c("08157", "08158", "08204", "08289"), ], row.names = FALSE)   # the problem pairs
+```
+
+
+```{r}
+groups <- c("food", "shop", "education", "health", "leisure", "services")
+for (g in c("poi_all", groups, "rail")) {
+  pairs[[paste0(g, "_o")]] <- feat[[g]][match(pairs[[o_col]], feat$ID)]
+  pairs[[paste0(g, "_d")]] <- feat[[g]][match(pairs[[d_col]], feat$ID)]
+}
+pairs$rail_both <- as.integer(pairs$rail_o > 0 & pairs$rail_d > 0)   # both ends have a station
+
+base_m <- trips ~ log(pop_o) + log(pop_d) + log(dist_km) + dist_km + log(detour_car) + offset(log(share_obs))
+
+fits3 <- list(
+  "A  gravity + car detour (best so far)" = nb(base_m),
+  "B  + all POIs at destination"          = nb(update(base_m, . ~ . + log1p(poi_all_d))),
+  "C  + POI groups at destination"        = nb(update(base_m, . ~ . + log1p(food_d) + log1p(shop_d) + log1p(education_d) +
+                                                      log1p(health_d) + log1p(leisure_d) + log1p(services_d))),
+  "D  C + both ends have a station"       = nb(update(base_m, . ~ . + log1p(food_d) + log1p(shop_d) + log1p(education_d) +
+                                                      log1p(health_d) + log1p(leisure_d) + log1p(services_d) + rail_both)),
+  "E  D + all POIs at origin"             = nb(update(base_m, . ~ . + log1p(food_d) + log1p(shop_d) + log1p(education_d) +
+                                                      log1p(health_d) + log1p(leisure_d) + log1p(services_d) + rail_both +
+                                                      log1p(poi_all_o)))
+)
+compare3 <- data.frame(
+  model = names(fits3),
+  AIC   = round(sapply(fits3, AIC)),
+  CPC   = round(sapply(fits3, function(f) cpc(pairs$trips, fitted(f))), 3),
+  row.names = NULL
+)
+compare3 <- rbind(data.frame(model = "fit3  straight gravity (M2a)", AIC = round(AIC(fit3)),
+                             CPC = round(cpc(pairs$trips, fitted(fit3)), 3)), compare3)
+knitr::kable(compare3)
+write.csv(compare3, here("results", "tables", "gravity_m3_features.csv"), row.names = FALSE)
+
+# coefficients of the model with the lowest AIC
+best <- fits3[[which.min(sapply(fits3, AIC))]]
+cat("Best:", names(fits3)[which.min(sapply(fits3, AIC))], "\n")
+knitr::kable(round(coef(summary(best)), 3))
+
+# did the problem pairs get better?  ratio = predicted / observed (1 = perfect)
+pairs$pred_m3 <- fitted(best)
+pp <- pairs[off, ] |>
+  mutate(ratio_m2a = pred_straight / trips, ratio_m3 = pred_m3 / trips) |>
+  arrange(desc(abs(log(ratio_m2a)) * log(trips))) |> head(15)
+knitr::kable(pp[, c(o_col, d_col, "dist_km", "trips", "ratio_m2a", "ratio_m3")], digits = 2)
+```
+
+## 13c. Land use (industrial / commercial / retail area) as a stand-in for jobs
+```{r}
+lu <- st_read(osm_f, layer = "landuse", quiet = TRUE)[, "fclass"] |>
+  st_transform(25831) |> st_make_valid()
+lu <- lu[lu$fclass %in% c("industrial", "commercial", "retail"), ]
+lu_z <- suppressWarnings(st_intersection(lu, zones_f))            # cut polygons at district borders
+lu_z$ha <- as.numeric(st_area(lu_z)) / 1e4                         # hectares
+
+a <- tapply(lu_z$ha, list(factor(lu_z$ID, levels = zones_f$ID), lu_z$fclass), sum)
+a[is.na(a)] <- 0
+for (k in colnames(a)) feat[[paste0(k, "_ha")]] <- a[match(feat$ID, rownames(a)), k]
+write.csv(feat, file.path(bcn, "district_features.csv"), row.names = FALSE)
+
+# are the problem districts industrial?
+knitr::kable(feat[feat$ID %in% c("08054", "08196", "08238", "08266", "08157", "08263", "08289"),
+                  c("ID", "poi_all", "industrial_ha", "commercial_ha", "retail_ha")], digits = 0, row.names = FALSE)
+
+for (k in c("industrial_ha", "commercial_ha", "retail_ha")) {
+  pairs[[sub("_ha", "_d", k)]] <- feat[[k]][match(pairs[[d_col]], feat$ID)]
+  pairs[[sub("_ha", "_o", k)]] <- feat[[k]][match(pairs[[o_col]], feat$ID)]
+}
+
+f_E <- formula(fits3[["E  D + all POIs at origin"]])
+fits4 <- list(
+  "E  (best so far)"                 = fits3[["E  D + all POIs at origin"]],
+  "F  E + land use at destination"   = nb(update(f_E, . ~ . + log1p(industrial_d) + log1p(commercial_d) + log1p(retail_d))),
+  "G  F + land use at origin"        = nb(update(f_E, . ~ . + log1p(industrial_d) + log1p(commercial_d) + log1p(retail_d) +
+                                                  log1p(industrial_o) + log1p(commercial_o) + log1p(retail_o)))
+)
+compare4 <- data.frame(model = names(fits4),
+                       AIC = round(sapply(fits4, AIC)),
+                       CPC = round(sapply(fits4, function(f) cpc(pairs$trips, fitted(f))), 3),
+                       row.names = NULL)
+knitr::kable(compare4)
+write.csv(rbind(compare3, compare4[-1, ]), here("results", "tables", "gravity_m3_features.csv"), row.names = FALSE)
+
+best4 <- fits4[[which.min(sapply(fits4, AIC))]]
+knitr::kable(round(coef(summary(best4))[grep("industrial|commercial|retail", names(coef(best4))), ], 3))
+
+pairs$pred_m3b <- fitted(best4)
+# knitr::kable(pp |> mutate(ratio_m3b = pairs$pred_m3b[match(paste(pp[[o_col]], pp[[d_col]]),
+#                                                          paste(pairs[[o_col]], pairs[[d_col]]))] / trips) |>
+#                select(all_of(c(o_col, d_col)), dist_km, trips, ratio_m2a, ratio_m3, ratio_m3b), digits = 2)
+
+knitr::kable(pp |> mutate(ratio_m3b = pairs$pred_m3b[match(paste(pp[[o_col]], pp[[d_col]]),
+                                                         paste(pairs[[o_col]], pairs[[d_col]]))] / trips) |>
+               dplyr::select(all_of(c(o_col, d_col)), dist_km, trips, ratio_m2a, ratio_m3, ratio_m3b), digits = 2)
+
+# three ways to judge the same models
+metrics <- function(f) c(AIC     = round(AIC(f)),
+                         CPC     = round(cpc(pairs$trips, fitted(f)), 3),
+                         cor_log = round(cor(log1p(pairs$trips), log1p(fitted(f))), 3),
+                         theta   = round(f$theta, 2))
+knitr::kable(t(sapply(c(list("M2a fit3" = fit3), fits3["E  D + all POIs at origin"], fits4[-1]), metrics)))
+```
+
+
+```{r}
+# fair comparison: match the totals first, like the downscaling does (IPF)
+ipf2 <- function(pred, o, d, obs, iter = 50) {
+  o <- as.character(o); d <- as.character(d)
+  for (i in 1:iter) {
+    pred <- pred * (tapply(obs, o, sum) / tapply(pred, o, sum))[o]   # match trips leaving each district
+    pred <- pred * (tapply(obs, d, sum) / tapply(pred, d, sum))[d]   # match trips arriving in each district
+  }
+  as.numeric(pred)
+}
+metrics2 <- function(f) {
+  p <- fitted(f)
+  c(pred_total_vs_real = round(sum(p) / sum(pairs$trips), 3),
+    CPC_raw            = round(cpc(pairs$trips, p), 3),
+    CPC_same_total     = round(cpc(pairs$trips, p * sum(pairs$trips) / sum(p)), 3),
+    CPC_after_IPF      = round(cpc(pairs$trips, ipf2(p, pairs[[o_col]], pairs[[d_col]], pairs$trips)), 3))
+}
+knitr::kable(t(sapply(c(list("M2a fit3" = fit3), fits3["E  D + all POIs at origin"], fits4[-1]), metrics2)))
+```
+
+
+## 14. Merged-district test with M3 features (model learns from coarse totals only)
+```{r}
+dat <- pairs[off, ]                      # between-district pairs
+y   <- round(dat$trips)
+
+forms <- list(
+  "M2a"            = formula(fit3),
+  "E POIs"         = formula(fits3[["E  D + all POIs at origin"]]),
+  "G POIs+landuse" = formula(fits4[["G  F + land use at origin"]])
+)
+fine_fits <- list(fit3, fits3[["E  D + all POIs at origin"]], fits4[["G  F + land use at origin"]])
+fine_pred <- lapply(fine_fits, function(f) fitted(f)[off])     # for the ceiling
+
+# design matrix and offset for each model
+design <- function(f) {
+  mf <- model.frame(f, dat)
+  list(X = model.matrix(f, mf), off = as.numeric(model.offset(mf)))
+}
+designs <- lapply(forms, design)
+
+# Negative Binomial likelihood on the COARSE totals (fine model, summed per coarse cell)
+fit_coarse <- function(X, off, g, Y) {
+  p <- ncol(X)
+  fn <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    mu <- exp(drop(X %*% th) + off)
+    M  <- as.numeric(rowsum(mu, g))
+    -sum(lgamma(Y + phi) - lgamma(phi) - lgamma(Y + 1) + phi * log(phi / (phi + M)) + Y * log(M / (phi + M)))
+  }
+  gr <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    mu <- exp(drop(X %*% th) + off)
+    M  <- as.numeric(rowsum(mu, g))
+    w  <- Y / M - (Y + phi) / (phi + M)
+    g_th  <- crossprod(X, w[g] * mu)
+    g_phi <- sum(digamma(Y + phi) - digamma(phi) + log(phi / (phi + M)) + 1 - (Y + phi) / (phi + M)) * phi
+    -c(g_th, g_phi)
+  }
+  start <- c(log(sum(Y) / sum(exp(off))), rep(0, p - 1), 0)
+  o <- optim(start, fn, gr, method = "BFGS", control = list(maxit = 3000))
+  o <- optim(o$par, fn, gr, method = "BFGS", control = list(maxit = 3000))   # second run to be safe
+  list(th = o$par[1:p], conv = o$convergence)
+}
+
+# split each coarse total over its fine pairs, in proportion to the prediction
+scale_to <- function(pred, g, Y) { M <- as.numeric(rowsum(pred, g)); pred * (Y / M)[g] }
+
+res <- list()
+for (K in c(25, 10)) for (s in 1:5) {
+  set.seed(s)
+  km   <- kmeans(cen[, c("x", "y")], centers = K, nstart = 10)
+  zone <- setNames(km$cluster, cen$ID)
+  g <- as.integer(factor(paste(zone[as.character(dat[[o_col]])], zone[as.character(dat[[d_col]])])))
+  Y <- as.numeric(rowsum(y, g))                     # the only thing the model is allowed to see
+
+  row <- data.frame(K = K, seed = s,
+                    M0_uniform    = cpc(y, scale_to(rep(1, length(y)), g, Y)),
+                    M1_population = cpc(y, scale_to(dat$pop_o * dat$pop_d, g, Y)),
+                    check.names = FALSE)
+  for (i in seq_along(forms)) {
+    m  <- names(forms)[i]
+    cf <- fit_coarse(designs[[m]]$X, designs[[m]]$off, g, Y)
+    mu <- exp(drop(designs[[m]]$X %*% cf$th) + designs[[m]]$off)
+    row[[m]] <- cpc(y, scale_to(mu, g, Y))
+    row[[paste(m, "ceiling")]] <- cpc(y, scale_to(fine_pred[[i]], g, Y))
+    row[[paste(m, "conv")]] <- cf$conv
+  }
+  res[[length(res) + 1]] <- row
+  cat("K =", K, " grouping", s, "done\n")
+}
+res <- do.call(rbind, res)
+
+cat("All fits converged:", all(res[, grepl("conv", names(res))] == 0), "\n")
+num  <- res[, !grepl("seed|conv", names(res))]
+summ <- do.call(rbind, lapply(split(num, num$K), function(d) round(colMeans(d), 3)))
+knitr::kable(t(summ), col.names = paste("K =", rownames(summ)))
+write.csv(res, here("results", "tables", "merged_test_m3.csv"), row.names = FALSE)
+```
+
+## 14b. Why does E lose when learning from coarse totals? + a slimmer model
+```{r}
+
+coarse_nll <- function(th, phi, X, off, g, Y) {
+  mu <- exp(drop(X %*% th) + off); M <- as.numeric(rowsum(mu, g))
+  -sum(lgamma(Y + phi) - lgamma(phi) - lgamma(Y + 1) + phi * log(phi / (phi + M)) + Y * log(M / (phi + M)))
+}
+best_phi_nll <- function(th, X, off, g, Y)          # best fit to the coarse totals for given parameters
+  optimize(function(lp) coarse_nll(th, exp(lp), X, off, g, Y), c(-10, 15))$objective
+
+f_slim <- trips ~ log(pop_o) + log(pop_d) + log(dist_km) + dist_km + log(detour_car) +
+                  log1p(poi_all_d) + log1p(poi_all_o) + offset(log(share_obs))
+fit_slim <- nb(f_slim)
+cat("Slim model on real district data:  AIC", round(AIC(fit_slim)),
+    "  CPC after IPF", round(cpc(pairs$trips, ipf2(fitted(fit_slim), pairs[[o_col]], pairs[[d_col]], pairs$trips)), 3), "\n")
+
+forms2   <- list("M2a" = formula(fit3), "E POIs" = formula(fits3[["E  D + all POIs at origin"]]), "S slim" = f_slim)
+fine2    <- list(fit3, fits3[["E  D + all POIs at origin"]], fit_slim)
+designs2 <- lapply(forms2, design)
+
+res2 <- list()
+for (K in c(25, 10)) for (s in 1:5) {
+  set.seed(s)                                         # same groupings as section 14
+  km   <- kmeans(cen[, c("x", "y")], centers = K, nstart = 10)
+  zone <- setNames(km$cluster, cen$ID)
+  g <- as.integer(factor(paste(zone[as.character(dat[[o_col]])], zone[as.character(dat[[d_col]])])))
+  Y <- as.numeric(rowsum(y, g))
+
+  row <- data.frame(K = K, seed = s, check.names = FALSE)
+  for (i in seq_along(forms2)) {
+    m <- names(forms2)[i]; X <- designs2[[m]]$X; of <- designs2[[m]]$off
+    cf <- fit_coarse(X, of, g, Y)
+    row[[m]] <- cpc(y, scale_to(exp(drop(X %*% cf$th) + of), g, Y))
+    row[[paste(m, "ceiling")]] <- cpc(y, scale_to(fitted(fine2[[i]])[off], g, Y))
+    nll_found <- best_phi_nll(cf$th, X, of, g, Y)                 # what the optimiser found
+    nll_real  <- best_phi_nll(coef(fine2[[i]]), X, of, g, Y)      # parameters from the real-data fit
+    row[[paste(m, "optimiser ok")]] <- as.numeric(nll_found <= nll_real + 1e-6)
+  }
+  res2[[length(res2) + 1]] <- row
+  cat("K =", K, " grouping", s, "done\n")
+}
+res2  <- do.call(rbind, res2)
+num2  <- res2[, names(res2) != "seed"]
+summ2 <- do.call(rbind, lapply(split(num2, num2$K), function(d) round(colMeans(d), 3)))
+knitr::kable(t(summ2), col.names = paste("K =", rownames(summ2)))
+write.csv(res2, here("results", "tables", "merged_test_m3_slim.csv"), row.names = FALSE)
 ```
