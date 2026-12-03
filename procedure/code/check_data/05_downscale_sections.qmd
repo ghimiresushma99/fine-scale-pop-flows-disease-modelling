@@ -1,0 +1,342 @@
+---
+title: "05 – Downscaling MITMA district flows to census sections (M2a and M3-slim)"
+format: html
+---
+
+The real downscaling step. The model is written for **census-section pairs**, but it is fitted
+only to the **MITMA district totals** ("fit fine, compare coarse", same method as sections 10 and 14
+of `04_gravity_fit.qmd`). Each district total is then split over its section pairs in proportion to
+the model.
+
+- Flows: average weekday before lockdown, 14 Feb – 12 Mar 2020 (same as the district fit).
+- Only trips **between different districts** and **at least 500 m long** (MITMA does not count
+  shorter trips). Within-district trips come later.
+- Two models: **M2a** (gravity: populations + distance) and **M3 = S slim** (M2a + car detour
+  between the two districts + all POIs at origin and destination).
+
+Reads only the local extracts in `data/derived/bcn/` (made by `00_extract_bcn_data.qmd`).
+Nothing is read from Sciebo.
+
+## 1. Setup
+
+```{r}
+library(sf)
+library(dplyr)
+library(here)
+library(ggplot2)
+
+bcn     <- here("data", "derived", "bcn")
+out_dir <- here("data", "derived", "downscaled")
+dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+
+min_km <- 0.5     # MITMA does not count trips shorter than 500 m
+cpc <- function(obs, pred) 2 * sum(pmin(obs, pred)) / (sum(obs) + sum(pred))
+```
+
+## 2. Census sections: population and POIs
+
+```{r}
+sec <- st_read(file.path(bcn, "sections.gpkg"), quiet = TRUE)      # EPSG:25831
+sec <- sec[order(sec$CUSEC), ]
+n   <- nrow(sec)
+xy  <- st_coordinates(st_point_on_surface(st_geometry(sec)))
+sec$x <- xy[, 1]; sec$y <- xy[, 2]
+sec$pop[is.na(sec$pop)] <- 0
+cat("Sections:", n, "   with 0 residents:", sum(sec$pop == 0), "\n")
+
+# POIs per section (counted once, then saved)
+feat_file <- file.path(bcn, "section_features.csv")
+if (!file.exists(feat_file)) {
+  osm_f <- file.path(bcn, "osm_bcn.gpkg")
+  to_points <- function(layer) {
+    x <- st_read(osm_f, layer = layer, quiet = TRUE)[, c("osm_id", "fclass")]
+    x <- st_transform(x, st_crs(sec))
+    if (!all(st_geometry_type(x) == "POINT")) x <- suppressWarnings(st_point_on_surface(st_make_valid(x)))
+    x
+  }
+  pois <- rbind(to_points("pois"), to_points("pois_a"))
+  i <- sapply(st_intersects(pois, sec), function(k) if (length(k)) k[1] else NA)
+  sec_feat <- data.frame(CUSEC = sec$CUSEC, poi_all = tabulate(i[!is.na(i)], nbins = n))
+  write.csv(sec_feat, feat_file, row.names = FALSE)
+}
+sec_feat <- read.csv(feat_file, colClasses = c(CUSEC = "character"))
+sec$poi_all <- sec_feat$poi_all[match(sec$CUSEC, sec_feat$CUSEC)]
+cat("POIs in sections:", format(sum(sec$poi_all), big.mark = ","),
+    "   sections with 0 POIs:", sum(sec$poi_all == 0), "\n")
+```
+
+## 3. Districts and car detour between districts (from section 12 of 04)
+
+```{r}
+zones <- st_read(file.path(bcn, "zones_mitma.gpkg"), quiet = TRUE)
+ids   <- sort(as.character(zones$ID))
+K     <- length(ids)
+di    <- match(sec$mitma_id, ids)                       # district index of each section
+cat("Districts:", K, "   districts without any section:", sum(!seq_len(K) %in% di), "\n")
+
+# population-weighted district centres (same as in 04) -> straight distance -> detour
+cen <- sec |> st_drop_geometry() |> group_by(mitma_id) |>
+  summarise(x = weighted.mean(x, pop), y = weighted.mean(y, pop), .groups = "drop")
+cx <- setNames(cen$x, cen$mitma_id); cy <- setNames(cen$y, cen$mitma_id)
+
+net <- readRDS(file.path(bcn, "network_dist_districts.rds"))
+net$id_origin <- as.character(net$id_origin); net$id_destination <- as.character(net$id_destination)
+net <- net[net$id_origin != net$id_destination, ]
+net$dist_cen <- sqrt((cx[net$id_origin] - cx[net$id_destination])^2 +
+                     (cy[net$id_origin] - cy[net$id_destination])^2) / 1000
+net$detour <- net$car_km / net$dist_cen
+key_net <- (match(net$id_origin, ids) - 1) * K + match(net$id_destination, ids)
+cat("Car detour between districts: median", round(median(net$detour), 2), "\n")   # should be ~1.29
+```
+
+## 4. MITMA district totals: average weekday before lockdown
+
+```{r}
+od   <- readRDS(file.path(bcn, "od_daily_v1.rds"))
+days <- seq(as.Date("2020-02-14"), as.Date("2020-03-12"), by = "day")
+days <- days[!format(days, "%u") %in% c("6", "7")]                 # Monday-Friday only
+
+od_wd <- od[od$date %in% days & od$id_origin != od$id_destination, ] |>
+  group_by(id_origin, id_destination) |>
+  summarise(trips = sum(trips) / length(days), .groups = "drop")
+key_od <- (match(od_wd$id_origin, ids) - 1) * K + match(od_wd$id_destination, ids)
+
+cat("Weekdays:", length(days), "   district pairs with trips:", nrow(od_wd),
+    "   trips between districts per weekday:", format(round(sum(od_wd$trips)), big.mark = ","), "\n")
+rm(od); gc()
+```
+
+## 5. All section pairs: different districts, at least 500 m apart
+
+About 5 million pairs. This needs a few GB of memory.
+
+```{r}
+o <- rep(seq_len(n), each = n)
+d <- rep(seq_len(n), times = n)
+keep <- di[o] != di[d]
+o <- o[keep]; d <- d[keep]
+dist <- sqrt((sec$x[o] - sec$x[d])^2 + (sec$y[o] - sec$y[d])^2) / 1000
+keep <- dist >= min_km
+o <- o[keep]; d <- d[keep]; dist <- dist[keep]
+rm(keep); gc()
+
+cell <- (di[o] - 1) * K + di[d]            # district pair of each section pair
+u    <- sort(unique(cell))                 # district pairs that have section pairs
+g    <- match(cell, u)                     # coarse cell index 1..G for each section pair
+
+Y <- od_wd$trips[match(u, key_od)]; Y[is.na(Y)] <- 0; Y <- round(Y)
+lost <- sum(od_wd$trips[!key_od %in% u])
+
+det_u <- net$detour[match(u, key_net)]
+det_u[is.na(det_u)] <- median(net$detour)
+det   <- det_u[g]
+
+cat("Section pairs:", format(length(o), big.mark = ","), "   district pairs:", length(u),
+    "\nTrips in district pairs without any section pair (lost):", round(lost),
+    sprintf("(%.2f%%)", 100 * lost / sum(od_wd$trips)), "\n")
+```
+
+## 6. Fit both models on the district totals only
+
+Same likelihood as in sections 10 and 14 of `04` (Negative Binomial on the summed totals, with gradient).
+Each fit can take several minutes because of the 5 million section pairs.
+
+```{r}
+fit_coarse <- function(X, g, Y) {
+  p <- ncol(X)
+  fn <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    M  <- as.numeric(rowsum(exp(drop(X %*% th)), g))
+    -sum(lgamma(Y + phi) - lgamma(phi) - lgamma(Y + 1) + phi * log(phi / (phi + M)) + Y * log(M / (phi + M)))
+  }
+  gr <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    mu <- exp(drop(X %*% th))
+    M  <- as.numeric(rowsum(mu, g))
+    w  <- Y / M - (Y + phi) / (phi + M)
+    -c(crossprod(X, w[g] * mu),
+       sum(digamma(Y + phi) - digamma(phi) + log(phi / (phi + M)) + 1 - (Y + phi) / (phi + M)) * phi)
+  }
+  start <- c(log(sum(Y) / nrow(X)), rep(0, p - 1), 0)
+  o1 <- optim(start, fn, gr, method = "BFGS", control = list(maxit = 3000))
+  o1 <- optim(o1$par, fn, gr, method = "BFGS", control = list(maxit = 3000))
+  H  <- optimHess(o1$par, fn, gr)
+  se <- sqrt(diag(solve(H)))
+  list(th = setNames(o1$par[1:p], colnames(X)), se = setNames(se[1:p], colnames(X)),
+       phi = exp(o1$par[p + 1]), conv = o1$convergence)
+}
+
+X_m2a <- cbind("(Intercept)" = 1,
+               log_pop_o = log(pmax(sec$pop[o], 1)), log_pop_d = log(pmax(sec$pop[d], 1)),
+               log_dist = log(dist), dist_km = dist)
+X_m3  <- cbind(X_m2a, log_detour = log(det),
+               log1p_poi_d = log1p(sec$poi_all[d]), log1p_poi_o = log1p(sec$poi_all[o]))
+
+t1 <- system.time(f_m2a <- fit_coarse(X_m2a, g, Y))
+cat("M2a fitted in", round(t1[3] / 60, 1), "min   converged:", f_m2a$conv == 0, "\n")
+t2 <- system.time(f_m3 <- fit_coarse(X_m3, g, Y))
+cat("M3  fitted in", round(t2[3] / 60, 1), "min   converged:", f_m3$conv == 0, "\n")
+
+coefs <- data.frame(term   = colnames(X_m3),
+                    M2a    = round(f_m2a$th[colnames(X_m3)], 3),
+                    M2a_se = round(f_m2a$se[colnames(X_m3)], 3),
+                    M3     = round(f_m3$th, 3),
+                    M3_se  = round(f_m3$se, 3), row.names = NULL)
+knitr::kable(coefs)
+write.csv(coefs, here("results", "tables", "downscale_sections_coefs.csv"), row.names = FALSE)
+cat("Overdispersion theta:  M2a", round(f_m2a$phi, 2), "   M3", round(f_m3$phi, 2), "\n")
+```
+
+## 7. Split the district totals over the section pairs
+
+```{r}
+scale_to <- function(pred, g, Y) { M <- as.numeric(rowsum(pred, g)); pred * (Y / M)[g] }
+
+mu_m2a <- exp(drop(X_m2a %*% f_m2a$th))
+mu_m3  <- exp(drop(X_m3  %*% f_m3$th))
+
+# how well does each model match the district totals BEFORE the split is forced to match?
+cat("CPC of model vs MITMA district totals:  M2a", round(cpc(Y, as.numeric(rowsum(mu_m2a, g))), 3),
+    "   M3", round(cpc(Y, as.numeric(rowsum(mu_m3, g))), 3), "\n")
+
+trips_m2a <- scale_to(mu_m2a, g, Y)
+trips_m3  <- scale_to(mu_m3,  g, Y)
+cat("Check: largest difference to MITMA district totals:",
+    signif(max(abs(as.numeric(rowsum(trips_m3, g)) - Y)), 3), "trips\n")
+
+flows <- data.frame(o_sec = sec$CUSEC[o], d_sec = sec$CUSEC[d],
+                    o_district = sec$mitma_id[o], d_district = sec$mitma_id[d],
+                    dist_km = round(dist, 3),
+                    trips_m2a = trips_m2a, trips_m3 = trips_m3)
+saveRDS(flows, file.path(out_dir, "section_flows_weekday_precovid.rds"))
+cat("Saved", format(nrow(flows), big.mark = ","), "section pairs,",
+    format(round(sum(flows$trips_m3)), big.mark = ","), "trips per weekday\n")
+```
+
+## 8. How different are the two splits?
+
+There is no ground truth below district level, so here we compare the two models with each other.
+
+```{r}
+cat("Similarity of M3 and M2a splits (CPC between them):", round(cpc(trips_m2a, trips_m3), 3), "\n")
+
+per_section <- function(v, idx) { a <- rowsum(v, idx); out <- numeric(n); out[as.integer(rownames(a))] <- a[, 1]; out }
+sec$arr_m2a <- per_section(trips_m2a, d)
+sec$arr_m3  <- per_section(trips_m3,  d)
+sec$dep_m3  <- per_section(trips_m3,  o)
+
+# sections that gain / lose most arrivals with M3 compared with M2a
+sec$arr_ratio <- sec$arr_m3 / sec$arr_m2a
+knitr::kable(st_drop_geometry(sec) |> arrange(desc(arr_ratio)) |> head(10) |>
+               dplyr::select(CUSEC, mitma_id, pop, poi_all, arr_m2a, arr_m3, arr_ratio), digits = 1)
+knitr::kable(st_drop_geometry(sec) |> arrange(arr_ratio) |> head(10) |>
+               dplyr::select(CUSEC, mitma_id, pop, poi_all, arr_m2a, arr_m3, arr_ratio), digits = 2)
+```
+
+## 9. Maps
+
+```{r}
+#| fig-width: 12
+#| fig-height: 6
+p1 <- ggplot(sec) +
+  geom_sf(aes(fill = log10(arr_m3 + 1)), colour = NA) +
+  scale_fill_viridis_c(name = "log10 trips\narriving") +
+  labs(title = "M3: trips arriving per census section (average weekday, Feb–Mar 2020)") +
+  theme_void()
+
+p2 <- ggplot(sec) +
+  geom_sf(aes(fill = pmin(pmax(log2(arr_ratio), -2), 2)), colour = NA) +
+  scale_fill_gradient2(name = "M3 / M2a\n(log2)", low = "#2166ac", mid = "grey95", high = "#b2182b",
+                       limits = c(-2, 2), breaks = -2:2, labels = c("1/4", "1/2", "1", "2", "4")) +
+  labs(title = "Where M3 puts more (red) or fewer (blue) arrivals than M2a") +
+  theme_void()
+
+p1; p2
+ggsave(here("results", "figures", "downscale_sections_arrivals_m3.png"), p1, width = 8, height = 7, dpi = 200)
+ggsave(here("results", "figures", "downscale_sections_m3_vs_m2a.png"), p2, width = 8, height = 7, dpi = 200)
+```
+
+## 10. Check: why is the section-level population effect about 2?
+
+At district level the population effect was about 0.7; at section level the fit gives about 2.
+Census sections all have similar numbers of residents, so a district's size shows up mostly as
+*how many sections* it has, not as bigger sections. Here we add the **district** population as
+extra terms, so that "big district" and "big section" are separated. Because all variants are fitted
+to the same MITMA district totals, their AIC can be compared directly (lower = explains MITMA better).
+
+```{r}
+cat("Residents per section:\n"); print(summary(sec$pop))
+Pdist <- as.numeric(rowsum(sec$pop, di))            # residents per district (index 1..K)
+nsec  <- tabulate(di, nbins = K)
+cat("Correlation: district residents vs number of sections:", round(cor(Pdist, nsec), 2), "\n")
+
+fit_coarse2 <- function(X, g, Y, off = 0) {
+  p <- ncol(X)
+  fn <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    M  <- as.numeric(rowsum(exp(drop(X %*% th) + off), g))
+    -sum(lgamma(Y + phi) - lgamma(phi) - lgamma(Y + 1) + phi * log(phi / (phi + M)) + Y * log(M / (phi + M)))
+  }
+  gr <- function(par) {
+    th <- par[1:p]; phi <- exp(min(max(par[p + 1], -10), 15))
+    mu <- exp(drop(X %*% th) + off)
+    M  <- as.numeric(rowsum(mu, g))
+    w  <- Y / M - (Y + phi) / (phi + M)
+    -c(crossprod(X, w[g] * mu),
+       sum(digamma(Y + phi) - digamma(phi) + log(phi / (phi + M)) + 1 - (Y + phi) / (phi + M)) * phi)
+  }
+  start <- c(log(sum(Y) / sum(exp(off + 0 * g))), rep(0, p - 1), 0)
+  o1 <- optim(start, fn, gr, method = "BFGS", control = list(maxit = 3000))
+  o1 <- optim(o1$par, fn, gr, method = "BFGS", control = list(maxit = 3000))
+  list(th = setNames(o1$par[1:p], colnames(X)), phi = exp(o1$par[p + 1]),
+       nll = o1$value, conv = o1$convergence)
+}
+
+lpo <- log(pmax(sec$pop[o], 1)); lpd <- log(pmax(sec$pop[d], 1))
+lPO <- log(Pdist[di[o]]);        lPD <- log(Pdist[di[d]])
+base <- function() cbind("(Intercept)" = 1, log_dist = log(dist), dist_km = dist)
+m3x  <- function() cbind(log_detour = log(det), log1p_poi_d = log1p(sec$poi_all[d]), log1p_poi_o = log1p(sec$poi_all[o]))
+
+variants <- list(
+  "M2a V1: section pop free (as in 6)"         = list(X = function() cbind(base(), log_pop_o = lpo, log_pop_d = lpd), off = 0),
+  "M2a V2: + district pop"                     = list(X = function() cbind(base(), log_pop_o = lpo, log_pop_d = lpd,
+                                                                            log_Pdist_o = lPO, log_Pdist_d = lPD), off = 0),
+  "M2a V3: section pop fixed at 1 + district pop" = list(X = function() cbind(base(), log_Pdist_o = lPO, log_Pdist_d = lPD),
+                                                         off = lpo + lpd),
+  "M3  V2: + district pop"                     = list(X = function() cbind(base(), log_pop_o = lpo, log_pop_d = lpd,
+                                                                            log_Pdist_o = lPO, log_Pdist_d = lPD, m3x()), off = 0),
+  "M3  V3: section pop fixed at 1 + district pop" = list(X = function() cbind(base(), log_Pdist_o = lPO, log_Pdist_d = lPD, m3x()),
+                                                         off = lpo + lpd)
+)
+
+show_terms <- c("log_pop_o", "log_pop_d", "log_Pdist_o", "log_Pdist_d", "log_dist", "dist_km",
+                "log_detour", "log1p_poi_d", "log1p_poi_o")
+rows <- list(); splits <- list()
+for (nm in names(variants)) {
+  X  <- variants[[nm]]$X(); of <- variants[[nm]]$off
+  tt <- system.time(f <- fit_coarse2(X, g, Y, of))
+  mu <- exp(drop(X %*% f$th) + of)
+  splits[[nm]] <- scale_to(mu, g, Y)
+  r <- data.frame(model = nm, params = ncol(X) + 1,
+                  AIC = round(2 * f$nll + 2 * (ncol(X) + 1)),
+                  CPC_district_totals = round(cpc(Y, as.numeric(rowsum(mu, g))), 3),
+                  same_split_as_M2a_V1 = round(cpc(trips_m2a, splits[[nm]]), 3),
+                  converged = f$conv == 0, check.names = FALSE)
+  for (k in show_terms) r[[k]] <- if (k %in% names(f$th)) round(f$th[[k]], 3) else NA
+  rows[[nm]] <- r
+  cat(nm, "done in", round(tt[3] / 60, 1), "min\n")
+  rm(X, mu); gc()
+}
+cmp <- do.call(rbind, rows); rownames(cmp) <- NULL
+knitr::kable(cmp[, 1:6])
+knitr::kable(cmp[, c("model", show_terms)])
+write.csv(cmp, here("results", "tables", "downscale_sections_variants.csv"), row.names = FALSE)
+```
+
+
+```{r}
+flows$trips_m2a_v3 <- splits[[3]]    # M2a, section pop fixed at 1 + district pop
+flows$trips_m3_v2  <- splits[[4]]    # M3, + district pop (best AIC)
+flows$trips_m3_v3  <- splits[[5]]    # M3, section pop fixed at 1 + district pop
+saveRDS(flows, file.path(out_dir, "section_flows_weekday_precovid.rds"))
+```
