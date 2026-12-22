@@ -28,4 +28,7 @@ format:
   docx:
     number-sections: true
     toc: true
-    # reference-doc: nova-template.docx   # your NOVA Word template, once saved here
+    reference-doc: templates/nova_reference.docx
+  pdf:
+    number-sections: true
+    toc: true
