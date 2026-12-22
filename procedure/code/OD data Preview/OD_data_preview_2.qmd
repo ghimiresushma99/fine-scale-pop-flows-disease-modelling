@@ -1,0 +1,36 @@
+```{r}
+library(spanishoddata)
+library(tidyverse)
+library(sf)
+
+spod_set_data_dir("D:/Thesis/R files/spanish_od_data/OD_data")
+```
+
+# 1. One pre-lockdown weekday, v1, districts
+```{r}
+od_db <- spod_get(type = "origin-destination",
+                  zones = "districts",
+                  dates = "2020-02-25")
+
+colnames(od_db)   # check what v1 gives you
+```
+
+# 2. Keep only trips inside Barcelona city (municipality code 08019)
+```{r}
+od_bcn <- od_db |>
+  filter(substr(as.character(id_origin), 1, 5) == "08019",
+         substr(as.character(id_destination), 1, 5) == "08019") |>
+  collect()
+
+nrow(od_bcn)
+write_csv(od_bcn, "od_bcn_2020-02-25.csv")
+```
+
+# 3. District zones (v1) for Barcelona
+
+```{r}
+zones <- spod_get_zones("districts", ver = 1)
+zones_bcn <- zones |> filter(substr(id, 1, 5) == "08019")
+nrow(zones_bcn)
+st_write(zones_bcn, "zones_bcn_v1.geojson", delete_dsn = TRUE)
+```
