@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.37">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>4&nbsp; Empirical Study – Simulating Fine-Scale Population Flows for Infectious Disease Transmission Models Using Multi-Source Datasets</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./99_references.html" rel="next">
+<link href="./03_methodology.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-7f8f88aac4f3542376d5c11b86a4c14d.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-9e3e5b9121e68b3f077afb32f2c64d95.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./04_empirical.html"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">Empirical Study</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">Simulating Fine-Scale Population Flows for Infectious Disease Transmission Models Using Multi-Source Datasets</a> 
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preface</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./01_introduction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./02_literature.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Literature Review</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./03_methodology.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">Methodology</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./04_empirical.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">Empirical Study</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./99_references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">References</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#study-area" id="toc-study-area" class="nav-link active" data-scroll-target="#study-area"><span class="header-section-number">4.1</span> Study area</a></li>
+  <li><a href="#zone-systems" id="toc-zone-systems" class="nav-link" data-scroll-target="#zone-systems"><span class="header-section-number">4.2</span> Zone systems</a></li>
+  <li><a href="#data" id="toc-data" class="nav-link" data-scroll-target="#data"><span class="header-section-number">4.3</span> Data</a></li>
+  <li><a href="#periods-and-day-types" id="toc-periods-and-day-types" class="nav-link" data-scroll-target="#periods-and-day-types"><span class="header-section-number">4.4</span> Periods and day types</a></li>
+  <li><a href="#sec-prelim" id="toc-sec-prelim" class="nav-link" data-scroll-target="#sec-prelim"><span class="header-section-number">4.5</span> Preliminary implementation and results</a>
+  <ul class="collapse">
+  <li><a href="#testing-the-method-x0x2" id="toc-testing-the-method-x0x2" class="nav-link" data-scroll-target="#testing-the-method-x0x2"><span class="header-section-number">4.5.1</span> Testing the method (X0–X2)</a></li>
+  <li><a href="#downscaling-to-census-sections-x3" id="toc-downscaling-to-census-sections-x3" class="nav-link" data-scroll-target="#downscaling-to-census-sections-x3"><span class="header-section-number">4.5.2</span> Downscaling to census sections (X3)</a></li>
+  <li><a href="#agent-based-model-setup" id="toc-agent-based-model-setup" class="nav-link" data-scroll-target="#agent-based-model-setup"><span class="header-section-number">4.5.3</span> Agent-based model setup</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title"><span id="sec-empirical" class="quarto-section-identifier"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">Empirical Study</span></span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="study-area" class="level2" data-number="4.1">
+<h2 data-number="4.1" class="anchored" data-anchor-id="study-area"><span class="header-section-number">4.1</span> Study area</h2>
+<p>The study area is the core of the Barcelona metropolitan area: the 102 MITMA districts within 20 km of Plaça de Catalunya. It has about 3.6 million residents in 2,338 census sections (median 1,483 residents per section). Barcelona city itself has only 10 MITMA districts, which is too few to fit the model (<a href="#sec-prelim" class="quarto-xref"><span>Section 4.5</span></a>), so the surrounding districts are included. All data are projected to ETRS89 / UTM zone 31N (EPSG:25831). The ABM covers Barcelona city: 1,068 census sections and 1,627,559 residents.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Figure placeholder.</strong> Study area with the 102 MITMA districts and Barcelona city (from the progress report).</p>
+</div>
+</div>
+</section>
+<section id="zone-systems" class="level2" data-number="4.2">
+<h2 data-number="4.2" class="anchored" data-anchor-id="zone-systems"><span class="header-section-number">4.2</span> Zone systems</h2>
+<p>Three zone systems are used, and inside Barcelona they differ a lot in size: MITMA districts have a median area of 7.8 km², basic health zones 0.84 km² and census sections 0.036 km². Census sections nest inside MITMA districts, which the downscaling depends on. Health zones do not nest in either of them, which matters later when simulated infections are compared with cases.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Figure placeholder.</strong> The three zone systems in Barcelona (from the progress report).</p>
+</div>
+</div>
+</section>
+<section id="data" class="level2" data-number="4.3">
+<h2 data-number="4.3" class="anchored" data-anchor-id="data"><span class="header-section-number">4.3</span> Data</h2>
+<div id="tbl-data" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-data-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.1: Data sources. Source: own elaboration.
+</figcaption>
+<div aria-describedby="tbl-data-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Data</th>
+<th>Source</th>
+<th>Unit</th>
+<th>Coverage</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>OD trips by hour, purpose and distance</td>
+<td>MITMA v1, via the spanishoddata R package (Kotov et al., 2026)</td>
+<td>102 districts</td>
+<td>451 days, 14 Feb 2020 – 9 May 2021, no missing day</td>
+<td>downscaling target; ABM schedules</td>
+</tr>
+<tr class="even">
+<td>Population, households, workers, students</td>
+<td>INE Census 2021</td>
+<td>2,338 census sections</td>
+<td>3.6 M residents</td>
+<td>downscaling; synthetic population</td>
+</tr>
+<tr class="odd">
+<td>Population by five-year age band</td>
+<td>Idescat, Census 2021</td>
+<td>census sections</td>
+<td>Barcelona city</td>
+<td>synthetic population</td>
+</tr>
+<tr class="even">
+<td>Roads, POIs, land use, places</td>
+<td>OpenStreetMap (Geofabrik)</td>
+<td>points, polygons, network</td>
+<td>246,800 road segments, about 85,000 POIs</td>
+<td>detour, POIs, industry; ABM places</td>
+</tr>
+<tr class="odd">
+<td>COVID-19 cases</td>
+<td>Catalan health data</td>
+<td>202 basic health zones</td>
+<td>197 zones with data</td>
+<td>calibration [planned]</td>
+</tr>
+<tr class="even">
+<td>Mobility (validation)</td>
+<td>INE experimental mobility statistics</td>
+<td>INE mobility areas</td>
+<td>Wednesdays and Sundays only</td>
+<td>check [planned]</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>MITMA v2 starts on 1 January 2022, so there is a gap from 10 May to 31 December 2021, which includes the Delta wave. MITMA v1 is therefore the main source. MITMA does not record the transport mode, so contacts on public transport cannot be modelled.</p>
+<p>The ABM places and the POI counts use current OpenStreetMap. A comparison of the January 2020 and November 2026 snapshots inside Barcelona found 56 % more places today (7,756 against 12,131), but only 406 places from 2020 have disappeared. Most of the difference is volunteers mapping places that already existed, so current OSM is probably closer to the situation in 2020. It does not show closures during COVID-19.</p>
+</section>
+<section id="periods-and-day-types" class="level2" data-number="4.4">
+<h2 data-number="4.4" class="anchored" data-anchor-id="periods-and-day-types"><span class="header-section-number">4.4</span> Periods and day types</h2>
+<p>The MITMA period is divided into seven COVID-19 periods (<a href="#tbl-periods" class="quarto-xref">Table&nbsp;<span>4.2</span></a>). Each period is modelled with one average weekday and one average weekend day. Where people travel hardly changes within these groups: the similarity of the trip pattern is 0.987 between weekdays, 0.961 between Saturday and Sunday and 0.925 between weekdays and weekend days. A weekend day has 0.69 times the trips of a weekday.</p>
+<div id="tbl-periods" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-periods-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.2: Study periods. Source: own elaboration from MITMA v1.
+</figcaption>
+<div aria-describedby="tbl-periods-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Period</th>
+<th>Dates</th>
+<th>Label</th>
+<th>Weekday trips vs P0</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P0</td>
+<td>14 Feb – 12 Mar 2020</td>
+<td>before COVID-19</td>
+<td>1.00</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>23 Mar – 30 Apr 2020 (Easter out)</td>
+<td>lockdown</td>
+<td>0.46</td>
+</tr>
+<tr class="odd">
+<td>P2</td>
+<td>4 – 24 May 2020</td>
+<td>de-escalation</td>
+<td>0.59</td>
+</tr>
+<tr class="even">
+<td>P2b</td>
+<td>14 Sep – 9 Oct 2020</td>
+<td>new normal, autumn</td>
+<td>0.84</td>
+</tr>
+<tr class="odd">
+<td>P3</td>
+<td>19 Oct – 20 Nov 2020</td>
+<td>second wave</td>
+<td>0.76</td>
+</tr>
+<tr class="even">
+<td>P4</td>
+<td>11 Jan – 12 Feb 2021</td>
+<td>third wave</td>
+<td>0.76</td>
+</tr>
+<tr class="odd">
+<td>P5</td>
+<td>15 Mar – 7 May 2021 (Easter out)</td>
+<td>spring 2021</td>
+<td>0.81</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Figure placeholder.</strong> Daily trips and COVID-19 cases, February 2020 – May 2021 (from the progress report).</p>
+</div>
+</div>
+</section>
+<section id="sec-prelim" class="level2" data-number="4.5">
+<h2 data-number="4.5" class="anchored" data-anchor-id="sec-prelim"><span class="header-section-number">4.5</span> Preliminary implementation and results</h2>
+<p>The downscaling is done in R and is about 75 % complete; the ABM setup in C++ with MEmilio 2.4.1 is about half done. The steps below are in the order they were done. Full results will move to Chapter 5.</p>
+<section id="testing-the-method-x0x2" class="level3" data-number="4.5.1">
+<h3 data-number="4.5.1" class="anchored" data-anchor-id="testing-the-method-x0x2"><span class="header-section-number">4.5.1</span> Testing the method (X0–X2)</h3>
+<p><strong>The fitting code works, but only with enough coarse zones.</strong> In the synthetic test with 40 zones, the true values came back almost exactly (distance 1.600 against the true 1.6; population 0.81 against 0.8), and a wrong distance shape was rejected in all 200 runs. With 10 zones the distance was still recovered, but the population effects were very uncertain (standard deviation about 0.65). This is why the study area uses the 102 districts around Barcelona and not only the 10 districts of the city.</p>
+<p><strong>A gravity model describes the real flows.</strong> Fitted to the 10,302 district pairs of an average pre-COVID weekday, the distance term was built in three steps (<a href="#tbl-distance" class="quarto-xref">Table&nbsp;<span>4.3</span></a>). In M2a, the population effect is 0.71 at both ends (95 % CI 0.69–0.73). The power law is −1.69, so doubling the distance gives about 69 % fewer trips, plus about 3 % fewer trips per extra kilometre. The dispersion θ ≈ 1.4 confirms that a negative binomial model is needed. The largest errors are tiny neighbouring districts, where most trips are shorter than 500 m, and pairs across the Collserola hills and the Llobregat river.</p>
+<div id="tbl-distance" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-distance-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.3: Building the distance term (district fit, P0 weekday).
+</figcaption>
+<div aria-describedby="tbl-distance-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Distance term</th>
+<th>AIC</th>
+<th>CPC</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>power law</td>
+<td>120,091</td>
+<td>0.661</td>
+</tr>
+<tr class="even">
+<td>+ exponential</td>
+<td>119,992</td>
+<td>0.716</td>
+</tr>
+<tr class="odd">
+<td>+ 500 m offset (M2a)</td>
+<td>119,960</td>
+<td>0.725</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p><strong>The pattern can be learned from coarse totals.</strong> In the merged-district test, M2a learned from 100 pseudo-zone totals reached its ceiling (CPC 0.779 against 0.780) and clearly beat the population split (<a href="#tbl-merged" class="quarto-xref">Table&nbsp;<span>4.4</span></a>). With only 25 totals it failed. The limit is the number of totals, not the size of the zones. The real task has 10,302 totals.</p>
+<div id="tbl-merged" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-merged-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.4: Merged-district test, CPC against the hidden district flows (P0 weekday, mean of five groupings).
+</figcaption>
+<div aria-describedby="tbl-merged-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Pseudo-zones</th>
+<th>Coarse totals</th>
+<th>M0 equal</th>
+<th>M1 population</th>
+<th>M2a learned / ceiling</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>25</td>
+<td>625</td>
+<td>0.669</td>
+<td>0.748</td>
+<td>0.798 / 0.806</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>100</td>
+<td>0.565</td>
+<td>0.653</td>
+<td>0.779 / 0.780</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>25</td>
+<td>0.402</td>
+<td>0.580</td>
+<td>0.704 / 0.748</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p><strong>Fewer features work better.</strong> Road distance fitted worse than straight-line distance (car km AIC 120,214 against 119,960), probably because MITMA counts all modes and many short trips across barriers go by train, metro or on foot. Adding a car detour factor (median 1.29) to straight-line distance helped. Six groups of POIs, stations and land use improved the district fit, but in the merged-district test these larger models overfitted: with 100 totals, a model with 20 parameters reached only 0.647. A slim model with one total POI count (M3) beat M2a at both sizes (0.815 against 0.802 with 25 zones, 0.787 against 0.779 with 10 zones).</p>
+<p><strong>The model still works in lockdown.</strong> In lockdown (P1), trips were shorter (power law −1.69 → −2.05) and depended less on population (0.71 → 0.57). All CPC values were lower, but M2a learned from coarse totals stayed within one point of its ceiling in every period, and it added more over the population split than before COVID (+8.1 points with 25 zones in P1, against +5.8 in P0).</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Figure placeholder.</strong> Merged-district test: learned vs ceiling for each model and period.</p>
+</div>
+</div>
+</section>
+<section id="downscaling-to-census-sections-x3" class="level3" data-number="4.5.2">
+<h3 data-number="4.5.2" class="anchored" data-anchor-id="downscaling-to-census-sections-x3"><span class="header-section-number">4.5.2</span> Downscaling to census sections (X3)</h3>
+<p>The MITMA district totals were split over 5.3 million section pairs (different districts, at least 500 m apart) without losing any trips. The first section-level fit gave a section population effect of about 2 and a weak fit (CPC 0.54). The reason is that census sections have similar sizes, so a large district simply has more sections: district population and the number of sections correlate at 1.00. Adding district population as a separate term solved most of this.</p>
+<p>Industrial land was the largest single improvement (<a href="#tbl-industry" class="quarto-xref">Table&nbsp;<span>4.5</span></a>). It lowered AIC by about 4,100 in P0 and brought the section population effect down to about 0.85, close to proportional. Its effect was about 20 % stronger in lockdown (0.375 → 0.448), which fits industry as essential work. One section, Zona Franca and the port, gets 16.7 times more arrivals than without industry; capping industrial land at 400 ha changes only this section and is kept as a robustness check.</p>
+<div id="tbl-industry" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-industry-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.5: Effect of industrial land at section level (weekday).
+</figcaption>
+<div aria-describedby="tbl-industry-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>P0 M3</th>
+<th>P0 M3 ind</th>
+<th>P1 M3</th>
+<th>P1 M3 ind</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>AIC</td>
+<td>117,868</td>
+<td>113,755</td>
+<td>99,544</td>
+<td>94,996</td>
+</tr>
+<tr class="even">
+<td>Section population (origin)</td>
+<td>1.67</td>
+<td>0.88</td>
+<td>1.80</td>
+<td>0.84</td>
+</tr>
+<tr class="odd">
+<td>Industry effect</td>
+<td>–</td>
+<td>0.375</td>
+<td>–</td>
+<td>0.448</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>M3 ind had the best AIC in all 14 runs (7 periods × weekday and weekend). Each run now has a full section OD matrix of about 5.43 million section pairs, including trips inside districts, that matches all MITMA totals. Three regimes appear: normal (P0); lockdown (P1–P2), with short trips and a strong pull of industry; and a reduced normal (P2b–P5), with the weekday pattern almost back to P0 at 74–84 % of the volume. In the second and third waves (P3, P4), weekday travel was close to normal, but weekend trips were almost as local as in lockdown: a 10 km weekend trip was about 0.45 times as likely as before COVID-19. This still has to be checked against the Catalan weekend rules of autumn 2020 and January 2021.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Figure placeholders.</strong> Coefficients over time; distance curves relative to P0 (from <code>results/figures/</code>).</p>
+</div>
+</div>
+</section>
+<section id="agent-based-model-setup" class="level3" data-number="4.5.3">
+<h3 data-number="4.5.3" class="anchored" data-anchor-id="agent-based-model-setup"><span class="header-section-number">4.5.3</span> Agent-based model setup</h3>
+<p>The synthetic population matches the census counts exactly: 1,627,559 residents, 671,177 households, 680,147 workers and 86,813 students aged 16 and over. About 2.4 % of residents (38,458) are in the census but in no household and live in shared homes of about 5.7 people. The model has 10,805 school classes, 3,745 shops, 7,571 bars and restaurants and 4 hospitals. Of the workers, 81.8 % work in the city and 18.2 % outside.</p>
+<p>The commuting rule reproduces MITMA in every period (P1 weekday 0.412 against MITMA 0.419; P2 0.531 against 0.538). Lockdown commuting was unequal: the lower-income northern districts kept commuting most (Nou Barris 0.50 of the pre-COVID level) and the wealthier districts least (Eixample 0.31).</p>
+<p>The daily schedules reproduce the lockdown drop without being forced to (<a href="#tbl-schedules" class="quarto-xref">Table&nbsp;<span>4.6</span></a>).</p>
+<div id="tbl-schedules" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-schedules-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4.6: Trips per resident per day in the ABM schedules.
+</figcaption>
+<div aria-describedby="tbl-schedules-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Period (weekday)</th>
+<th>Trips per resident</th>
+<th>Relative to P0</th>
+<th>MITMA relative to P0</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P0</td>
+<td>2.88</td>
+<td>1.00</td>
+<td>1.00</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>1.29</td>
+<td>0.45</td>
+<td>0.46</td>
+</tr>
+<tr class="odd">
+<td>P2</td>
+<td>1.64</td>
+<td>0.57</td>
+<td>0.59</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>With one agent per resident, a 101-day run (14 February – 24 May 2020) takes about 17 minutes and 4.5 GB of memory. Using fewer agents is not an option: in a scale-up test with the same settings, 0.2 % of agents were infected with 10,000 agents and 70 % with the full population, because classes and shops become unrealistically small when one agent stands for many people. A check script confirmed that the simulation follows the trip lists exactly. The disease settings are still MEmilio placeholders, so the epidemic curves are not results yet.</p>
+<p><strong>Known issues.</strong> Late-evening work trips end after midnight, so about 7,000 people per day (0.4 %) end the day away from home; this will be fixed with night shifts before calibration. 31.6 % of trips touching the city cross its boundary, and workers outside the city cannot be infected at work for now; how to handle the boundary is still open.</p>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./03_methodology.html" class="pagination-link" aria-label="Methodology">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">Methodology</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./99_references.html" class="pagination-link" aria-label="References">
+        <span class="nav-page-text">References</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
