@@ -1,0 +1,42 @@
+# Literature Review {#sec-lit}
+
+*This chapter is an outline. Each section has its main points and the sources to build on.*
+
+## Human mobility and the spread of disease
+
+Movement links places, so a disease can travel with infected people and reach new areas. Mobility networks that include both short daily trips and rare long trips reproduce observed epidemic patterns better than local mixing alone (Balcan et al., 2009). During COVID-19, phone-based mobility explained the early spread in China (Kraemer et al., 2020), and reduced mobility was linked with lower transmission in many countries.
+
+- Spain: lockdown mobility from MITMA (Steinegger et al., 2023); city-level change in Madrid (Romanillos et al., 2021); INE phone data (Osorio Arjona & de las Obras-Loscertales, 2023).
+- *[Add: how mobility data were used in COVID-19 models (Grantz et al., 2020; Oliver et al., 2020).]*
+
+## Mobility data and the problem of scale
+
+- Released data are aggregated for privacy, so fine-scale models must be fitted to coarse data (Ciavarella & Ferguson, 2021).
+- Modifiable areal unit problem (Openshaw, 1984) and change of support (Gotway & Young, 2002).
+- The resolution and aggregation of mobility data change epidemic predictions (Mills & Riley, 2014; Gibbs et al., 2023; Pullano et al., 2026).
+- Ways to move data between scales: areal interpolation (Tobler, 1979), dasymetric mapping (Mennis, 2003), disaggregation regression (Nandi et al., 2023; Arambepola et al., 2022).
+
+## Models of human mobility
+
+- Gravity model: trips grow with the size of origin and destination and fall with distance (Zipf, 1946; Wilson, 1971); fitted as a count regression (Flowerdew & Aitkin, 1982).
+- Radiation and other parameter-free models (Simini et al., 2012); comparisons with real data (Masucci et al., 2013; Lenormand et al., 2016).
+- Use in epidemic models and dependence of parameters on scale (Truscott & Ferguson, 2012; Tizzoni et al., 2014).
+- Accuracy measure: common part of commuters (Lenormand et al., 2012).
+
+## Downscaling origin–destination flows
+
+- Gravity and radiation models fitted to aggregated flows and run on a finer grid (Ciavarella & Ferguson, 2021).
+- Spatial interaction models used to predict migration at a finer scale than reported (Siraj et al., 2020).
+- Machine learning with demographic and socio-economic features (Jiang et al., 2025).
+- *[Point to make: few studies add several auxiliary datasets, validate below the reported level, or pass the result to an epidemic model.]*
+
+## Models of disease transmission
+
+- Compartmental and metapopulation models: groups mixed within each zone, zones linked by mobility (Kermack & McKendrick, 1927; Balcan et al., 2009).
+- Agent-based models: individuals, households and places (Kerr et al., 2021; Bicker et al., 2026); comparison with metapopulation models (Ajelli et al., 2010).
+- ABMs driven by mobile phone data (Müller et al., 2021; Yin et al., 2021).
+- Synthetic populations from census data (Prédhumeau & Manley, 2023; Zhu et al., 2024).
+
+## Research gap
+
+*[One paragraph plus a table comparing studies by mobility resolution, auxiliary data, validation and disease model. Draft gap: open OD data are coarse, ABMs need fine movement, and the step between them is usually done by assumption rather than by a tested model.]*

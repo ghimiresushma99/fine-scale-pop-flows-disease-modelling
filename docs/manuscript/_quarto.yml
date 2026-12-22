@@ -1,0 +1,31 @@
+project:
+  type: book
+
+book:
+  title: "Simulating Fine-Scale Population Flows for Infectious Disease Transmission Models Using Multi-Source Datasets"
+  author: "Sushma Ghimire"
+  date: today
+  chapters:
+    - index.qmd
+    - introduction.qmd
+    - literature.qmd
+    - methodology.qmd
+    - empirical.qmd
+    - references.qmd
+
+# When your Zotero export and the APA style file are in this folder,
+# remove the "#" at the start of the next two lines.
+# bibliography: references.bib
+# csl: apa.csl
+
+crossref:
+  chapters: true        # numbers like Figure 3.1, Table 4.2, Equation (3.4)
+
+format:
+  html:
+    theme: cosmo
+    number-sections: true
+  docx:
+    number-sections: true
+    toc: true
+    # reference-doc: nova-template.docx   # your NOVA Word template, once saved here

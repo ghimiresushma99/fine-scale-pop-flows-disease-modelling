@@ -1,0 +1,90 @@
+# References {.unnumbered}
+
+<!--
+Temporary manual list. Once references.bib and apa.csl are in this folder and
+switched on in _quarto.yml, replace everything below this comment with:
+
+::: {#refs}
+:::
+
+and change citations in the text from (Author, Year) to [@citationkey].
+Entries marked [check] still need volume, pages or DOI.
+-->
+
+Ajelli, M., Gonçalves, B., Balcan, D., Colizza, V., Hu, H., Ramasco, J. J., Merler, S., & Vespignani, A. (2010). Comparing large-scale computational approaches to epidemic modeling: Agent-based versus structured metapopulation models. *BMC Infectious Diseases, 10*, 190.
+
+Arambepola, R., Lucas, T. C. D., Nandi, A. K., Gething, P. W., & Cameron, E. (2022). A simulation study of disaggregation regression for spatial disease mapping. *Statistics in Medicine*. [check]
+
+Balcan, D., Colizza, V., Gonçalves, B., Hu, H., Ramasco, J. J., & Vespignani, A. (2009). Multiscale mobility networks and the spatial spreading of infectious diseases. *Proceedings of the National Academy of Sciences, 106*(51), 21484–21489. https://doi.org/10.1073/pnas.0906910106
+
+Bicker, J., Gerstein, C., Kerkmann, D., et al. (2026). MEmilio: A high performance Modular EpideMIcs simuLatIOn software for multi-scale and comparative simulations of infectious disease dynamics. [check]
+
+Burnham, K. P., & Anderson, D. R. (2002). *Model selection and multimodel inference* (2nd ed.). Springer.
+
+Ciavarella, C., & Ferguson, N. M. (2021). Deriving fine-scale models of human mobility from aggregated origin-destination flow data. *PLoS Computational Biology, 17*(2), e1008588. https://doi.org/10.1371/journal.pcbi.1008588
+
+Flowerdew, R., & Aitkin, M. (1982). A method of fitting the gravity model based on the Poisson distribution. *Journal of Regional Science, 22*(2), 191–202. https://doi.org/10.1111/j.1467-9787.1982.tb00744.x
+
+Gibbs, H., et al. (2023). Call detail record aggregation methodology impacts infectious disease models informed by human mobility. [check]
+
+Gotway, C. A., & Young, L. J. (2002). Combining incompatible spatial data. *Journal of the American Statistical Association, 97*(458), 632–648.
+
+Grantz, K. H., et al. (2020). The use of mobile phone data to inform analysis of COVID-19 pandemic epidemiology. *Nature Communications, 11*, 4961. [check]
+
+Jiang, Y., Popov, A. A., Duan, T., & Li, Q. (2025). *Downscaling human mobility data based on demographic, socioeconomic and commuting characteristics using interpretable machine learning methods* (arXiv:2509.21703).
+
+Kerkmann, D., Korf, S., Nguyen, K., et al. (2025). Agent-based modeling for realistic reproduction of human mobility and contact behavior to evaluate test and isolation strategies in epidemic infectious disease spread. [check]
+
+Kermack, W. O., & McKendrick, A. G. (1927). A contribution to the mathematical theory of epidemics. *Proceedings of the Royal Society of London A, 115*(772), 700–721.
+
+Kerr, C. C., et al. (2021). Covasim: An agent-based model of COVID-19 dynamics and interventions. *PLoS Computational Biology, 17*(7), e1009149.
+
+Kotov, E., et al. (2026). spanishoddata: A package for accessing and working with Spanish Open Mobility Big Data. *Environment and Planning B*. https://doi.org/10.1177/23998083251415040
+
+Kraemer, M. U. G., et al. (2020). The effect of human mobility and control measures on the COVID-19 epidemic in China. *Science, 368*(6490), 493–497.
+
+Lenormand, M., Bassolas, A., & Ramasco, J. J. (2016). Systematic comparison of trip distribution laws and models. *Journal of Transport Geography*. [check]
+
+Lenormand, M., Huet, S., Gargiulo, F., & Deffuant, G. (2012). A universal model of commuting networks. *PLoS ONE, 7*(10), e45985.
+
+Masucci, A. P., Serras, J., Johansson, A., & Batty, M. (2013). Gravity versus radiation models: On the importance of scale and heterogeneity in commuting flows. *Physical Review E*. [check]
+
+Mennis, J. (2003). Generating surface models of population using dasymetric mapping. *The Professional Geographer, 55*(1), 31–42.
+
+Mills, H. L., & Riley, S. (2014). The spatial resolution of epidemic peaks. *PLoS Computational Biology*. [check]
+
+Müller, S. A., Balmer, M., Charlton, W., et al. (2021). Predicting the effects of COVID-19 related interventions in urban settings by combining activity-based modelling, agent-based simulation, and mobile phone data. *PLoS ONE*. [check]
+
+Nandi, A. K., Lucas, T. C. D., Arambepola, R., Gething, P., & Weiss, D. J. (2023). disaggregation: An R package for Bayesian spatial disaggregation modeling. *Journal of Statistical Software*. [check]
+
+Oliver, N., et al. (2020). Mobile phone data for informing public health actions across the COVID-19 pandemic life cycle. *Science Advances, 6*(23), eabc0764.
+
+Openshaw, S. (1984). *The modifiable areal unit problem*. Concepts and Techniques in Modern Geography 38. Geo Books.
+
+Osorio Arjona, J., & de las Obras-Loscertales Sampériz, J. (2023). Estimation of mobility and population in Spain during different phases of the COVID-19 pandemic from mobile phone data. [check]
+
+Prédhumeau, M., & Manley, E. (2023). A synthetic population for agent-based modelling in Canada. *Scientific Data*. [check]
+
+Pullano, G., Bansal, S., Rubrichi, S., & Colizza, V. (2026). Mobility data resolution needed to inform predictive models of spatial epidemic spread from mobile phone data. [check]
+
+Romanillos, G., et al. (2021). The city turned off: Urban dynamics during the COVID-19 pandemic based on mobile phone data. *Applied Geography*. [check]
+
+Simini, F., González, M. C., Maritan, A., & Barabási, A.-L. (2012). A universal model for mobility and migration patterns. *Nature, 484*, 96–100.
+
+Siraj, A. S., Sorichetta, A., España, G., Tatem, A. J., & Perkins, T. A. (2020). Modeling human migration across spatial scales in Colombia. *PLoS ONE*. [check]
+
+Steinegger, B., et al. (2023). Joint analysis of the epidemic evolution and human mobility during the first wave of COVID-19 in Spain: Retrospective study. *JMIR*. [check]
+
+Tizzoni, M., et al. (2014). On the use of human mobility proxies for modeling epidemics. *PLoS Computational Biology*. [check]
+
+Tobler, W. R. (1979). Smooth pycnophylactic interpolation for geographical regions. *Journal of the American Statistical Association, 74*(367), 519–530.
+
+Truscott, J., & Ferguson, N. M. (2012). Evaluating the adequacy of gravity models as a description of human mobility for epidemic modelling. *PLoS Computational Biology*. [check]
+
+Wilson, A. G. (1971). A family of spatial interaction models, and associated developments. *Environment and Planning A, 3*(1), 1–32.
+
+Yin, L., et al. (2021). A data driven agent-based model that recommends non-pharmaceutical interventions to suppress Coronavirus disease 2019 resurgence in megacities. *Journal of the Royal Society Interface*. [check]
+
+Zhu, K., Yin, L., Liu, K., et al. (2024). Generating synthetic population for simulating the spatiotemporal dynamics of epidemics. [check]
+
+Zipf, G. K. (1946). The P1 P2/D hypothesis: On the intercity movement of persons. *American Sociological Review, 11*(6), 677–686.

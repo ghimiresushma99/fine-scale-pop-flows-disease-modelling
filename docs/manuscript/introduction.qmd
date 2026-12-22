@@ -1,0 +1,27 @@
+# Introduction {#sec-intro}
+
+## Background
+
+Infectious diseases spread because people move. Trips between home, work, school and shops bring people from different places together, and these contacts create the chances for transmission. Where people go and when they go there therefore shapes where an outbreak starts, how fast it grows and which areas are hit first (Balcan et al., 2009; Kraemer et al., 2020).
+
+During the COVID-19 pandemic, mobile phone data became a common way to measure this movement. In Spain, the Ministry of Transport (MITMA) published daily origin–destination (OD) trips for the whole country from February 2020 onwards. These data were used to follow how mobility dropped during the lockdown and recovered afterwards (Steinegger et al., 2023).
+
+## Problem
+
+Open mobility data are released for large zones. For privacy reasons, MITMA reports trips between mobility districts, which inside Barcelona have a median area of about 8 km². Transmission happens at a much finer scale, in households, classrooms and workplaces. Agent-based models (ABMs) can represent these places and the people in them, but they need movement at a matching fine scale (Ciavarella & Ferguson, 2021). The case data used to check such models come at yet another scale, the basic health zones.
+
+So there is a gap between the scale of the mobility data, the scale of the model and the scale of the case data. Results can also change with the zones that are used (Openshaw, 1984), and studies show that the spatial detail of mobility data affects the epidemic a model predicts (Mills & Riley, 2014; Pullano et al., 2026).
+
+## Aim and research questions
+
+The aim of this thesis is to estimate fine-scale population flows from coarse OD data and open geospatial data, and to use them in an agent-based model of disease transmission.
+
+- **RQ1.** How can coarse OD flows be downscaled to census sections using auxiliary geospatial data, and how well do the downscaled flows keep the patterns of the original data?
+- **RQ2.** How can the downscaled flows be turned into daily movements of agents in an ABM, and how well do the simulated movements reproduce the observed mobility?
+- **RQ3.** How do interventions such as lockdowns, and the use of downscaled instead of coarse flows, change the simulated spread of disease?
+
+*[To do: sub-questions per RQ; short paragraph on the contribution.]*
+
+## Structure of the thesis
+
+@sec-lit reviews mobility models, downscaling methods and agent-based epidemic models. @sec-method describes the methods. @sec-empirical presents the study area, the data and the implementation. Chapters 5 and 6 will present the results, discussion and conclusions.

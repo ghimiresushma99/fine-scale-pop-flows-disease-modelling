@@ -1,0 +1,7 @@
+# Preface {.unnumbered}
+
+Master's thesis, Master of Science in Geospatial Technologies.
+
+**Supervisors:** [Prof. Edzer Pebesma; Poshan Niraula; Assoc.Prof.Dr. Ana Christina Costa].
+
+**Status:** draft 1.1 (21 December 2026). Chapters 1 and 2 are an outline with starting paragraphs. Chapters 3 and 4 describe the method and the work done up to mid-December. Uncertainty quantification, disease parameters, calibration and scenarios are described as planned.

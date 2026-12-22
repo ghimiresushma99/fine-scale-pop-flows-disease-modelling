@@ -1,0 +1,130 @@
+# Empirical Study {#sec-empirical}
+
+## Study area
+
+The study area is the core of the Barcelona metropolitan area: the 102 MITMA districts within 20 km of Plaça de Catalunya. It has about 3.6 million residents in 2,338 census sections (median 1,483 residents per section). Barcelona city itself has only 10 MITMA districts, which is too few to fit the model (@sec-prelim), so the surrounding districts are included. All data are projected to ETRS89 / UTM zone 31N (EPSG:25831). The ABM covers Barcelona city: 1,068 census sections and 1,627,559 residents.
+
+::: {.callout-note}
+**Figure placeholder.** Study area with the 102 MITMA districts and Barcelona city (from the progress report).
+:::
+
+## Zone systems
+
+Three zone systems are used, and inside Barcelona they differ a lot in size: MITMA districts have a median area of 7.8 km², basic health zones 0.84 km² and census sections 0.036 km². Census sections nest inside MITMA districts, which the downscaling depends on. Health zones do not nest in either of them, which matters later when simulated infections are compared with cases.
+
+::: {.callout-note}
+**Figure placeholder.** The three zone systems in Barcelona (from the progress report).
+:::
+
+## Data
+
+| Data | Source | Unit | Coverage | Role |
+|---|---|---|---|---|
+| OD trips by hour, purpose and distance | MITMA v1, via the spanishoddata R package (Kotov et al., 2026) | 102 districts | 451 days, 14 Feb 2020 – 9 May 2021, no missing day | downscaling target; ABM schedules |
+| Population, households, workers, students | INE Census 2021 | 2,338 census sections | 3.6 M residents | downscaling; synthetic population |
+| Population by five-year age band | Idescat, Census 2021 | census sections | Barcelona city | synthetic population |
+| Roads, POIs, land use, places | OpenStreetMap (Geofabrik) | points, polygons, network | 246,800 road segments, about 85,000 POIs | detour, POIs, industry; ABM places |
+| COVID-19 cases | Catalan health data | 202 basic health zones | 197 zones with data | calibration [planned] |
+| Mobility (validation) | INE experimental mobility statistics | INE mobility areas | Wednesdays and Sundays only | check [planned] |
+
+: Data sources. Source: own elaboration. {#tbl-data}
+
+MITMA v2 starts on 1 January 2022, so there is a gap from 10 May to 31 December 2021, which includes the Delta wave. MITMA v1 is therefore the main source. MITMA does not record the transport mode, so contacts on public transport cannot be modelled.
+
+The ABM places and the POI counts use current OpenStreetMap. A comparison of the January 2020 and November 2026 snapshots inside Barcelona found 56 % more places today (7,756 against 12,131), but only 406 places from 2020 have disappeared. Most of the difference is volunteers mapping places that already existed, so current OSM is probably closer to the situation in 2020. It does not show closures during COVID-19.
+
+## Periods and day types
+
+The MITMA period is divided into seven COVID-19 periods (@tbl-periods). Each period is modelled with one average weekday and one average weekend day. Where people travel hardly changes within these groups: the similarity of the trip pattern is 0.987 between weekdays, 0.961 between Saturday and Sunday and 0.925 between weekdays and weekend days. A weekend day has 0.69 times the trips of a weekday.
+
+| Period | Dates | Label | Weekday trips vs P0 |
+|---|---|---|---|
+| P0 | 14 Feb – 12 Mar 2020 | before COVID-19 | 1.00 |
+| P1 | 23 Mar – 30 Apr 2020 (Easter out) | lockdown | 0.46 |
+| P2 | 4 – 24 May 2020 | de-escalation | 0.59 |
+| P2b | 14 Sep – 9 Oct 2020 | new normal, autumn | 0.84 |
+| P3 | 19 Oct – 20 Nov 2020 | second wave | 0.76 |
+| P4 | 11 Jan – 12 Feb 2021 | third wave | 0.76 |
+| P5 | 15 Mar – 7 May 2021 (Easter out) | spring 2021 | 0.81 |
+
+: Study periods. Source: own elaboration from MITMA v1. {#tbl-periods}
+
+::: {.callout-note}
+**Figure placeholder.** Daily trips and COVID-19 cases, February 2020 – May 2021 (from the progress report).
+:::
+
+## Preliminary implementation and results {#sec-prelim}
+
+The downscaling is done in R and is about 75 % complete; the ABM setup in C++ with MEmilio 2.4.1 is about half done. The steps below are in the order they were done. Full results will move to Chapter 5.
+
+### Testing the method (X0–X2)
+
+**The fitting code works, but only with enough coarse zones.** In the synthetic test with 40 zones, the true values came back almost exactly (distance 1.600 against the true 1.6; population 0.81 against 0.8), and a wrong distance shape was rejected in all 200 runs. With 10 zones the distance was still recovered, but the population effects were very uncertain (standard deviation about 0.65). This is why the study area uses the 102 districts around Barcelona and not only the 10 districts of the city.
+
+**A gravity model describes the real flows.** Fitted to the 10,302 district pairs of an average pre-COVID weekday, the distance term was built in three steps (@tbl-distance). In M2a, the population effect is 0.71 at both ends (95 % CI 0.69–0.73). The power law is −1.69, so doubling the distance gives about 69 % fewer trips, plus about 3 % fewer trips per extra kilometre. The dispersion θ ≈ 1.4 confirms that a negative binomial model is needed. The largest errors are tiny neighbouring districts, where most trips are shorter than 500 m, and pairs across the Collserola hills and the Llobregat river.
+
+| Distance term | AIC | CPC |
+|---|---|---|
+| power law | 120,091 | 0.661 |
+| + exponential | 119,992 | 0.716 |
+| + 500 m offset (M2a) | 119,960 | 0.725 |
+
+: Building the distance term (district fit, P0 weekday). {#tbl-distance}
+
+**The pattern can be learned from coarse totals.** In the merged-district test, M2a learned from 100 pseudo-zone totals reached its ceiling (CPC 0.779 against 0.780) and clearly beat the population split (@tbl-merged). With only 25 totals it failed. The limit is the number of totals, not the size of the zones. The real task has 10,302 totals.
+
+| Pseudo-zones | Coarse totals | M0 equal | M1 population | M2a learned / ceiling |
+|---|---|---|---|---|
+| 25 | 625 | 0.669 | 0.748 | 0.798 / 0.806 |
+| 10 | 100 | 0.565 | 0.653 | 0.779 / 0.780 |
+| 5 | 25 | 0.402 | 0.580 | 0.704 / 0.748 |
+
+: Merged-district test, CPC against the hidden district flows (P0 weekday, mean of five groupings). {#tbl-merged}
+
+**Fewer features work better.** Road distance fitted worse than straight-line distance (car km AIC 120,214 against 119,960), probably because MITMA counts all modes and many short trips across barriers go by train, metro or on foot. Adding a car detour factor (median 1.29) to straight-line distance helped. Six groups of POIs, stations and land use improved the district fit, but in the merged-district test these larger models overfitted: with 100 totals, a model with 20 parameters reached only 0.647. A slim model with one total POI count (M3) beat M2a at both sizes (0.815 against 0.802 with 25 zones, 0.787 against 0.779 with 10 zones).
+
+**The model still works in lockdown.** In lockdown (P1), trips were shorter (power law −1.69 → −2.05) and depended less on population (0.71 → 0.57). All CPC values were lower, but M2a learned from coarse totals stayed within one point of its ceiling in every period, and it added more over the population split than before COVID (+8.1 points with 25 zones in P1, against +5.8 in P0).
+
+::: {.callout-note}
+**Figure placeholder.** Merged-district test: learned vs ceiling for each model and period.
+:::
+
+### Downscaling to census sections (X3)
+
+The MITMA district totals were split over 5.3 million section pairs (different districts, at least 500 m apart) without losing any trips. The first section-level fit gave a section population effect of about 2 and a weak fit (CPC 0.54). The reason is that census sections have similar sizes, so a large district simply has more sections: district population and the number of sections correlate at 1.00. Adding district population as a separate term solved most of this.
+
+Industrial land was the largest single improvement (@tbl-industry). It lowered AIC by about 4,100 in P0 and brought the section population effect down to about 0.85, close to proportional. Its effect was about 20 % stronger in lockdown (0.375 → 0.448), which fits industry as essential work. One section, Zona Franca and the port, gets 16.7 times more arrivals than without industry; capping industrial land at 400 ha changes only this section and is kept as a robustness check.
+
+| | P0 M3 | P0 M3 ind | P1 M3 | P1 M3 ind |
+|---|---|---|---|---|
+| AIC | 117,868 | 113,755 | 99,544 | 94,996 |
+| Section population (origin) | 1.67 | 0.88 | 1.80 | 0.84 |
+| Industry effect | – | 0.375 | – | 0.448 |
+
+: Effect of industrial land at section level (weekday). {#tbl-industry}
+
+M3 ind had the best AIC in all 14 runs (7 periods × weekday and weekend). Each run now has a full section OD matrix of about 5.43 million section pairs, including trips inside districts, that matches all MITMA totals. Three regimes appear: normal (P0); lockdown (P1–P2), with short trips and a strong pull of industry; and a reduced normal (P2b–P5), with the weekday pattern almost back to P0 at 74–84 % of the volume. In the second and third waves (P3, P4), weekday travel was close to normal, but weekend trips were almost as local as in lockdown: a 10 km weekend trip was about 0.45 times as likely as before COVID-19. This still has to be checked against the Catalan weekend rules of autumn 2020 and January 2021.
+
+::: {.callout-note}
+**Figure placeholders.** Coefficients over time; distance curves relative to P0 (from `results/figures/`).
+:::
+
+### Agent-based model setup
+
+The synthetic population matches the census counts exactly: 1,627,559 residents, 671,177 households, 680,147 workers and 86,813 students aged 16 and over. About 2.4 % of residents (38,458) are in the census but in no household and live in shared homes of about 5.7 people. The model has 10,805 school classes, 3,745 shops, 7,571 bars and restaurants and 4 hospitals. Of the workers, 81.8 % work in the city and 18.2 % outside.
+
+The commuting rule reproduces MITMA in every period (P1 weekday 0.412 against MITMA 0.419; P2 0.531 against 0.538). Lockdown commuting was unequal: the lower-income northern districts kept commuting most (Nou Barris 0.50 of the pre-COVID level) and the wealthier districts least (Eixample 0.31).
+
+The daily schedules reproduce the lockdown drop without being forced to (@tbl-schedules).
+
+| Period (weekday) | Trips per resident | Relative to P0 | MITMA relative to P0 |
+|---|---|---|---|
+| P0 | 2.88 | 1.00 | 1.00 |
+| P1 | 1.29 | 0.45 | 0.46 |
+| P2 | 1.64 | 0.57 | 0.59 |
+
+: Trips per resident per day in the ABM schedules. {#tbl-schedules}
+
+With one agent per resident, a 101-day run (14 February – 24 May 2020) takes about 17 minutes and 4.5 GB of memory. Using fewer agents is not an option: in a scale-up test with the same settings, 0.2 % of agents were infected with 10,000 agents and 70 % with the full population, because classes and shops become unrealistically small when one agent stands for many people. A check script confirmed that the simulation follows the trip lists exactly. The disease settings are still MEmilio placeholders, so the epidemic curves are not results yet.
+
+**Known issues.** Late-evening work trips end after midnight, so about 7,000 people per day (0.4 %) end the day away from home; this will be fixed with night shifts before calibration. 31.6 % of trips touching the city cross its boundary, and workers outside the city cannot be infected at work for now; how to handle the boundary is still open.

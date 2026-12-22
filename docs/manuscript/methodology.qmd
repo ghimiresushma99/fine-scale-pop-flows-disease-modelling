@@ -1,0 +1,138 @@
+# Methodology {#sec-method}
+
+## Overview
+
+The work has three phases (@fig-workflow). In Phase 1, the MITMA trips between districts are downscaled to trips between census sections. In Phase 2, these section-level trips, a synthetic population built from the census and real places from OpenStreetMap are combined into daily schedules for an agent-based model. In Phase 3, the model is used to simulate the spread of COVID-19 and to compare scenarios.
+
+The main rule of the design is to test each step where the truth is known before using it where it is not. There are no observed trips below district level, so the downscaling method is first tested on synthetic data and on real districts that are merged and then split again (@sec-eval).
+
+::: {.callout-note}
+**Figure placeholder.** Workflow from coarse OD data to scenarios. When the image exists, replace this box with:
+`![Workflow from coarse OD data to scenarios.](figures/workflow.png){#fig-workflow}`
+:::
+
+## The downscaling problem {#sec-problem}
+
+MITMA reports $T_{IJ}$, the number of trips per day from district $I$ to district $J$. The ABM needs $t_{ab}$, the number of trips from census section $a$ to census section $b$. Every section lies inside one district, so each district total has to be shared over the section pairs inside it:
+
+$$
+\sum_{a \in I} \sum_{b \in J} t_{ab} = T_{IJ}
+$$ {#eq-constraint}
+
+The shares are not known, and there is no data to check them directly. The task is to find a model that decides these shares from information that exists at section level: how many people live in a section, how far apart two sections are, and what is in a section (shops, services, industry).
+
+Two details of the MITMA data matter here. First, MITMA only counts trips of 500 m or more, so section pairs closer than 500 m are left out. Second, MITMA also reports trips that start and end in the same district; these are handled separately (@sec-sharing).
+
+## Model ladder {#sec-ladder}
+
+The models are built as a ladder, from simple to complex. Each model has to do better than the one below it (@tbl-ladder).
+
+| Model | How a district total is shared |
+|---|---|
+| M0 | equally over all section pairs |
+| M1 | by population: origin residents × destination residents |
+| M2a | gravity model: population at both ends and distance decay |
+| M3 | M2a + car detour + number of points of interest (POIs) at origin and destination |
+| M3 ind | M3 + industrial land at origin and destination (current model) |
+
+: Downscaling models. {#tbl-ladder}
+
+M0 and M1 are baselines. M1 is what is often done when nothing else is known. M2a is a gravity model: trips grow with the population at both ends and fall with distance. Distance enters as a power law plus an exponential term. The power law gives the same percentage drop every time the distance doubles; the exponential term adds a fixed drop per kilometre and mainly cuts long trips. At district level the model is
+
+$$
+\log \mu_{IJ} = \beta_0 + \alpha \log P_I + \beta \log P_J + \gamma \log d_{IJ} + \delta d_{IJ} + \log s_{IJ}, \qquad T_{IJ} \sim \mathrm{NegBin}(\mu_{IJ}, \theta)
+$$ {#eq-m2a}
+
+where $P$ is resident population, $d$ the straight-line distance between population-weighted district centres in km, and $s_{IJ}$ the share of resident pairs more than 500 m apart (an offset for the MITMA 500 m rule). A negative binomial distribution is used because trip counts vary much more than a Poisson model allows.
+
+M3 adds two kinds of information. The car detour (road distance divided by straight-line distance) captures barriers such as the Collserola hills and the Llobregat river. The number of POIs, entered as $\log(1 + \text{POIs})$, stands for shops and services that attract trips. M3 ind adds industrial land in hectares, because industrial areas have few residents but many workers. M2b, a radiation model (Simini et al., 2012), was planned as a second baseline but has not been built yet.
+
+The current model, M3 ind, is written for section pairs $a$ and $b$ in districts $I$ and $J$:
+
+$$
+\begin{aligned}
+\log \mu_{ab} = {} & \beta_0 + \alpha_s \log p_a + \beta_s \log p_b + \alpha_D \log P_I + \beta_D \log P_J \\
+& + \gamma \log d_{ab} + \delta d_{ab} + \eta \log r_{IJ} \\
+& + \kappa_o \log(1+\mathrm{POI}_a) + \kappa_d \log(1+\mathrm{POI}_b) + \lambda_o \log(1+\mathrm{IND}_a) + \lambda_d \log(1+\mathrm{IND}_b)
+\end{aligned}
+$$ {#eq-m3ind}
+
+where $p$ is section population, $P$ district population, $d$ the distance between sections, $r$ the car detour of the district pair, POI the number of POIs and IND the industrial land of the section. District population is included because large districts contain more sections; without it, the section population effect also picks up the number of sections (@sec-prelim).
+
+## Fitting the model on district totals {#sec-fitting}
+
+The section-level model in @eq-m3ind cannot be fitted to section flows, because these are not observed. Instead, the predicted section flows are added up to district pairs and compared with the MITMA district totals. This is called "fit fine, compare coarse" in this thesis and follows Ciavarella and Ferguson (2021):
+
+$$
+T_{IJ} \sim \mathrm{NegBin}\left( \sum_{a \in I,\, b \in J} \mu_{ab},\; \theta \right)
+$$ {#eq-fit}
+
+Only section pairs in different districts and at least 500 m apart are included in the sum. The likelihood is written by hand with its gradient and maximised with BFGS (`optim` in R) on the 10,302 district pairs that have trips. The same idea is used for disaggregating disease counts from areas to grid cells (Nandi et al., 2023).
+
+## Sharing the district totals and trips inside districts {#sec-sharing}
+
+The fitted model is only used to decide the shares. Each MITMA total is split over its section pairs in proportion to the model:
+
+$$
+\hat{T}_{ab} = T_{IJ} \cdot \frac{\mu_{ab}}{\sum_{a' \in I,\, b' \in J} \mu_{a'b'}}
+$$ {#eq-share}
+
+Because of this step, the downscaled flows always add up to the MITMA totals exactly, whatever model is used. The models differ only in how they split each total.
+
+Trips inside a district are split in the same way over the section pairs inside that district, using the coefficients from the fit between districts. Pairs closer than 500 m are left out, except for trips inside one large section. The within-district totals give only 102 values, too few to fit the distance decay again; a separate refit was kept only as a check.
+
+The result is one OD matrix of census sections per period and day type. The ABM needs whole trips, so the fractional flows will still be turned into integers *[planned]*.
+
+## Evaluation design {#sec-eval}
+
+Below district level there is no ground truth. The evaluation therefore copies the problem to a level where the truth is known. The experiments are listed in @tbl-experiments.
+
+| Experiment | Question | Fitted on | Compared with | Measure |
+|---|---|---|---|---|
+| X0 Synthetic recovery | Does the fitting code recover known parameters? | totals of a synthetic city | the known parameters | parameter error, CPC |
+| X1 District fit | Does the model describe real flows, and which terms matter? | the 10,302 real district flows | the same flows | AIC, CPC |
+| X2a Merged-district hold-out | Can the model learn the pattern from coarse totals alone? | pseudo-zone totals | the hidden real district flows | CPC, learned vs ceiling |
+| X2b Period test | Does this still hold in lockdown and later periods? | as X1 and X2a, per period | as X1 and X2a | AIC, CPC |
+| X3 Section downscaling | What are the section-level flows? | the 10,302 district totals | district totals only | AIC |
+
+: Experiments. {#tbl-experiments}
+
+**X0, synthetic recovery.** A synthetic city of 1,068 sections is created with known parameters. Its flows are added up to 10 or 40 large zones, and the model is fitted only on these totals, 200 times. If the code works, the known parameters come back. This is a best case, because the data come from the model itself.
+
+**X1, district fit.** The models are fitted directly to the real flows between districts. This shows which terms describe real travel, but it is not a test of downscaling, because the model sees the flows it is judged on.
+
+**X2a, merged-district hold-out.** This is the main test. The 102 districts are merged into 25, 10 or 5 pseudo-zones with k-means (five random groupings each). The model is fitted only on the pseudo-zone totals, the totals are split back to districts with @eq-share, and the result is compared with the real district flows, which the model never saw. The "ceiling" is the same model fitted on the real district flows: the best it could do. The test mimics the real task one level higher.
+
+**X3, section downscaling.** The real task. The model is fitted on the MITMA district totals and splits them into sections. It can only be compared with the district totals.
+
+**Measures.** The common part of commuters (CPC) is the share of trips that the model puts in the right OD pair (Lenormand et al., 2012):
+
+$$
+\mathrm{CPC} = \frac{2 \sum_{ij} \min(\hat{t}_{ij}, t_{ij})}{\sum_{ij} \hat{t}_{ij} + \sum_{ij} t_{ij}}
+$$ {#eq-cpc}
+
+CPC is 1 for a perfect match and 0 when nothing overlaps; it is easy to read and can be compared across tests. The Akaike information criterion (AIC) measures fit with a penalty for every extra parameter (Burnham & Anderson, 2002). Lower is better, and it is only compared between models fitted to the same data. BIC and RMSE will be added as asked by the supervisor.
+
+## Agent-based model {#sec-abm}
+
+**Choice of model.** The disease model is the agent-based model of MEmilio, an open-source C++ framework (Bicker et al., 2026; Kerkmann et al., 2025). In MEmilio, each agent follows a list of trips with a time and a destination, so the downscaled, time-resolved flows can be used directly. GEMS, a Julia ABM, was tested on the same small example. It is easier to use, but it only fixes where people work and it only accepts German municipality codes. MEmilio was chosen, with GEMS as a backup.
+
+In MEmilio a location acts like one room: everyone present can infect everyone else. Large places are therefore split into smaller units, for example school classes and work teams.
+
+**Synthetic population.** MEmilio does not build a population from data, so one is built from the Census 2021 for each census section. Households are created with the census distribution of household sizes (1 to 5+ persons), and each person gets a five-year age band from the section's age structure (Idescat). Every child lives with at least one adult. Workers, students and pupils are assigned so that the census counts per section are matched. Residents who are counted in the census but not in any household are placed in shared homes.
+
+**Places.** Schools, universities, shops, bars and restaurants, and hospitals are taken from OpenStreetMap. Pupils go to one of the three nearest schools. Food shops and pharmacies stay open in lockdown, while bars and restaurants close. Only the four large public hospitals are used.
+
+**Workplaces and commuting.** The work district of each worker is drawn from the MITMA commute flows (home → work or study) of a pre-COVID weekday, and the section inside that district from the downscaled flows. Workers are grouped into teams of 20. In later periods, the share of workers who still commute is the MITMA commute flow of that period divided by the pre-COVID weekday flow, for each pair of home and work district. The census gives the level and MITMA the change, because MITMA sees only about half of the census workers commuting.
+
+**Daily schedules.** MITMA also records the purpose of each trip (home, work or study, other) and the hour it starts. A person's day is built from these: work or school with departure and return times from the MITMA hours, a shopping or leisure trip whose number and district come from the MITMA "other" flows, stops on the way home, and short local trips under 500 m, which MITMA does not record. MEmilio repeats one trip list every day, so separate trip lists are made for each period and day type, and a calendar loads the right one each day.
+
+## Planned steps
+
+The following parts are part of the method but are not done yet:
+
+1. **Uncertainty of the downscaled flows.** Several plausible versions of the section OD matrix will be produced, so that the ABM results can be given as ranges rather than single numbers.
+2. **Validation of movement.** Simulated trips will be compared with the MITMA hourly profiles and district flows, and the change in time spent at home and at work with the Google COVID-19 Community Mobility Reports.
+3. **Disease parameters and seeding.** Spring 2020 COVID-19 parameters by age from the literature; first infections placed in the health zones with the earliest reported cases.
+4. **Calibration.** Simulated infections will be added up to basic health zones and the transmission rate fitted to the city-wide curve. The pattern across health zones is kept as a check of the fine-scale flows.
+5. **Scenarios.** The model will be run with coarse district flows and with downscaled flows, to show what downscaling changes, and with lockdown scenarios (earlier lockdown, more telework, schools open).
