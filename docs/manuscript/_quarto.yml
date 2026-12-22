@@ -7,11 +7,11 @@ book:
   date: today
   chapters:
     - index.qmd
-    - introduction.qmd
-    - literature.qmd
-    - methodology.qmd
-    - empirical.qmd
-    - references.qmd
+    - 01_introduction.qmd
+    - 02_literature.qmd
+    - 03_methodology.qmd
+    - 04_empirical.qmd
+    - 99_references.qmd
 
 # When your Zotero export and the APA style file are in this folder,
 # remove the "#" at the start of the next two lines.
